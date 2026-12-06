@@ -2,7 +2,7 @@
 
 Standalone front-end for FloHealth Buddy. It is a React app with no build step. Everything it needs, including the 3D anatomy model, is in this folder, so it runs without an internet connection.
 
-This package is FloHealth Buddy only. It contains no FloBrain Portal application code.
+This package is FloHealth Buddy only.  It contains no FloBrain Portal application code.
 
 ## Quick start
 
