@@ -1,0 +1,243 @@
+(function(){
+const {useState,useEffect,useRef}=React;
+const SEV=v=>v>=7?['Severe','#dc2626']:v>=4?['Moderate','#f97316']:['Mild','#f5b82e'];
+const NEUTRAL='#9fb2b8';
+const FATB=[['Energized',0,2],['Slightly fatigued',3,4],['Moderate fatigue',5,6],['Very fatigued',7,8],['Extreme fatigue',9,10]];
+const LOADL={Baseball:'pitches',Softball:'pitches',Basketball:'sprints / jumps',Soccer:'sprints',Track:'miles'};
+function latestAreas(id){
+  const es=FloStore.entries(id).slice().reverse();
+  const e=es.find(x=>(x.areas&&x.areas.some(a=>a.area))||x.area);
+  if(!e)return null;
+  const areas=(e.areas&&e.areas.length?e.areas:[{area:e.area,sev:e.areaSore||3}]).filter(a=>a.area);
+  return {e,areas};
+}
+const CONN={'Neck':['Shoulder','Upper back','Chest'],'Shoulder':['Neck','Chest','Upper back','Arm / elbow'],'Upper back':['Neck','Shoulder','Lower back'],'Chest':['Neck','Shoulder','Core'],'Arm / elbow':['Shoulder','Wrist / hand'],'Wrist / hand':['Arm / elbow'],'Core':['Chest','Lower back','Hip / groin'],'Lower back':['Upper back','Core','Hip / groin'],'Hip / groin':['Core','Lower back','Quad','Hamstring'],'Quad':['Hip / groin','Knee'],'Hamstring':['Hip / groin','Lower back','Knee'],'Knee':['Quad','Hamstring','Calf / shin'],'Calf / shin':['Knee','Ankle'],'Ankle':['Calf / shin','Foot'],'Foot':['Ankle','Calf / shin']};
+const MUS='#b4766d',TEND='#e6d8bf',BONE='#e9e1cf',UNDER='#6f4540',SKIN='#d6b9a4';
+function buildBody(THREE,scene){
+  const V=(x,y,z)=>new THREE.Vector3(x,y,z),meshes=[],all=[];
+  const mk=(geo,col,area,o={})=>{const m=new THREE.Mesh(geo,new THREE.MeshStandardMaterial({color:col,roughness:o.rough==null?.62:o.rough,metalness:.02,emissive:0x000000}));m.userData={area:area||null,base:col,layer:o.layer||'m',leg:!!o.leg};if(o.pos)m.position.set(...o.pos);if(o.rot)m.rotation.set(...o.rot);if(o.sc)m.scale.set(...o.sc);scene.add(m);all.push(m);if(area)meshes.push(m);return m;};
+  const ell=(p,s,col,area,o={})=>mk(new THREE.SphereGeometry(1,22,16),col,area,{...o,pos:p,sc:s});
+  const spin=(p0,p1,r0,rm,r1,col,area,o={})=>{
+    const A=V(...p0),B=V(...p1),d=B.clone().sub(A),len=d.length(),pts=[];
+    for(let i=0;i<=18;i++){const t=i/18,cap=Math.sqrt(Math.min(1,t/.14,(1-t)/.14)),rr=(r0+(r1-r0)*t+(rm-(r0+r1)/2)*Math.sin(Math.PI*t))*cap;pts.push(new THREE.Vector2(Math.max(.0015,rr),t*len));}
+    const m=mk(new THREE.LatheGeometry(pts,18),col,area,o);m.position.copy(A);m.quaternion.setFromUnitVectors(V(0,1,0),d.normalize());return m;
+  };
+  const B=(o={})=>({layer:'b',rough:.5,...o}),U=(o={})=>({under:1,...o}),L=(o={})=>({leg:1,...o});
+  // ---- underlay (fills gaps between muscles)
+  const tp=[[0,.88],[.115,.88],[.165,.97],[.15,1.05],[.13,1.14],[.145,1.25],[.18,1.38],[.18,1.46],[.15,1.53],[.07,1.575],[0,1.58]].map(p=>new THREE.Vector2(p[0],p[1]));
+  mk(new THREE.LatheGeometry(tp,32),UNDER,null).scale.z=.58;
+  ell([0,1.77,0],[.092,.108,.1],SKIN,null);ell([0,1.7,.035],[.06,.045,.055],SKIN,null);
+  spin([0,1.54,0],[0,1.68,0],.048,.044,.04,UNDER,null);
+  // ---- trunk muscles (center)
+  ell([0,1.45,-.07],[.17,.12,.03],MUS,'Upper back');
+  spin([0,1.5,.095],[0,1.28,.1],.012,.012,.012,TEND,null);
+  ell([0,1.12,.1],[.006,.14,.006],TEND,null);
+  [1.23,1.15,1.07,.99].forEach(y=>[-1,1].forEach(sd=>ell([sd*.034,y,.078],[.032,.036,.022],MUS,'Core')));
+  ell([0,1.12,-.075],[.12,.085,.035],MUS,'Lower back');
+  [-1,1].forEach(sd=>{
+    const S=[sd*.2,1.47,0],E=[sd*.28,1.17,0],W=[sd*.3,.93,.02],H=[sd*.09,.92,0],K=[sd*.095,.5,.01],A=[sd*.095,.1,0];
+    // under limbs
+    spin([sd*.225,1.46,0],E,.04,.042,.034,UNDER,null);spin(E,W,.034,.036,.026,UNDER,null);
+    spin(H,K,.07,.075,.05,UNDER,null,L());spin(K,A,.045,.05,.028,UNDER,null,L());
+    // neck, chest, back
+    spin([sd*.045,1.66,0],[sd*.03,1.55,.04],.014,.017,.013,MUS,'Neck');
+    ell([sd*.085,1.41,.085],[.095,.07,.04],MUS,'Chest',{rot:[0,0,sd*.35]});
+    [0,1,2].forEach(k=>ell([sd*.145,1.31-k*.04,.04],[.03,.025,.03],MUS,'Chest'));
+    spin([sd*.03,1.58,-.03],[sd*.19,1.5,-.015],.03,.036,.028,MUS,'Upper back');
+    ell([sd*.1,1.27,-.075],[.07,.14,.03],MUS,'Upper back',{rot:[0,0,sd*.25]});
+    ell([sd*.1,1.43,-.088],[.06,.045,.02],MUS,'Upper back');
+    spin([sd*.035,1.46,-.085],[sd*.035,1.3,-.08],.02,.026,.02,MUS,'Upper back');
+    spin([sd*.035,1.3,-.08],[sd*.038,1.0,-.068],.02,.028,.02,MUS,'Lower back');
+    ell([sd*.125,1.14,.045],[.045,.1,.05],MUS,'Core',{rot:[0,0,-sd*.2]});
+    // shoulder
+    ell(S,[.072,.066,.07],MUS,'Shoulder');
+    spin([sd*.2,1.52,.03],[sd*.235,1.38,.03],.034,.04,.026,MUS,'Shoulder');spin([sd*.215,1.52,0],[sd*.245,1.38,0],.04,.046,.03,MUS,'Shoulder');spin([sd*.2,1.52,-.03],[sd*.235,1.38,-.03],.034,.04,.026,MUS,'Shoulder');
+    // arm
+    spin([sd*.235,1.45,.032],[sd*.28,1.2,.035],.028,.04,.022,MUS,'Arm / elbow');
+    spin([sd*.225,1.45,-.032],[sd*.28,1.18,-.03],.03,.044,.026,MUS,'Arm / elbow');
+    ell(E,[.038,.038,.038],TEND,'Arm / elbow');
+    spin([sd*.285,1.2,.022],[sd*.3,.95,.03],.034,.041,.016,MUS,'Arm / elbow');spin([sd*.285,1.2,-.02],[sd*.3,.95,.015],.03,.037,.015,MUS,'Arm / elbow');spin([sd*.31,1.2,0],[sd*.318,1.0,0],.018,.022,.012,MUS,'Arm / elbow');
+    ell([sd*.31,.87,.03],[.034,.052,.02],TEND,'Wrist / hand');
+    [-2,-1,0,1].forEach(i=>spin([sd*.31+(i+.5)*sd*.013,.82,.03],[sd*.31+(i+.5)*sd*.015,.74-(i===0||i===-1?.015:0),.03],.007,.008,.005,TEND,'Wrist / hand'));
+    spin([sd*.34,.86,.035],[sd*.358,.79,.04],.008,.009,.006,TEND,'Wrist / hand');
+    // hips
+    ell([sd*.08,.93,-.08],[.09,.095,.065],MUS,'Hip / groin');ell([sd*.14,1.0,-.04],[.05,.05,.04],MUS,'Hip / groin');
+    spin([sd*.04,1.0,.04],[sd*.07,.86,.04],.02,.025,.02,MUS,'Hip / groin');spin([sd*.045,.88,.02],[sd*.08,.62,0],.035,.045,.022,MUS,'Hip / groin');
+    // quads
+    spin([sd*.09,.9,.045],[sd*.095,.54,.045],.034,.046,.028,MUS,'Quad',L());spin([sd*.125,.88,.018],[sd*.12,.52,.022],.034,.05,.03,MUS,'Quad',L());spin([sd*.07,.76,.034],[sd*.085,.52,.038],.022,.04,.028,MUS,'Quad',L());spin([sd*.13,.95,.05],[sd*.06,.5,.035],.011,.014,.011,MUS,'Quad',L());
+    // hamstrings
+    spin([sd*.115,.88,-.036],[sd*.11,.53,-.03],.03,.045,.025,MUS,'Hamstring',L());spin([sd*.075,.88,-.042],[sd*.085,.53,-.03],.028,.04,.022,MUS,'Hamstring',L());spin([sd*.095,.88,-.05],[sd*.097,.53,-.04],.026,.038,.02,MUS,'Hamstring',L());
+    // knee
+    ell([sd*.095,.5,.005],[.05,.045,.05],TEND,'Knee',L());
+    // calf
+    spin([sd*.08,.49,-.036],[sd*.09,.22,-.026],.03,.05,.016,MUS,'Calf / shin',L());spin([sd*.112,.49,-.036],[sd*.1,.22,-.026],.028,.046,.016,MUS,'Calf / shin',L());
+    spin([sd*.095,.42,-.01],[sd*.095,.16,-.02],.03,.04,.02,MUS,'Calf / shin',L());spin([sd*.105,.46,.04],[sd*.095,.14,.04],.022,.03,.014,MUS,'Calf / shin',L());
+    spin([sd*.095,.22,-.03],[sd*.095,.065,-.03],.016,.017,.01,TEND,'Ankle',L());
+    ell([sd*.095,.09,.0],[.04,.028,.036],TEND,'Ankle',L());
+    ell([sd*.095,.035,.06],[.04,.03,.1],SKIN,'Foot',L());
+    [0,1,2,3,4].forEach(i=>ell([sd*(.075+i*.0095),.025,.15],[.009,.01,.016],SKIN,'Foot',L()));
+    // ---- skeleton
+    ell([sd*.02,1.53,.04],[.012,.012,.012],BONE,'Shoulder',B());spin([sd*.02,1.53,.04],[sd*.19,1.5,0],.008,.011,.009,BONE,'Shoulder',B());
+    ell([sd*.11,1.4,-.088],[.055,.075,.012],BONE,'Shoulder',B({rot:[0,0,sd*.15]}));ell([sd*.195,1.5,-.01],[.03,.01,.02],BONE,'Shoulder',B());
+    ell(S,[.024,.024,.024],BONE,'Shoulder',B());
+    spin(S,E,.014,.017,.016,BONE,'Arm / elbow',B());ell(E,[.027,.024,.024],BONE,'Arm / elbow',B());
+    spin([sd*.28,1.17,.01],[sd*.305,.93,.035],.009,.011,.008,BONE,'Arm / elbow',B());spin([sd*.285,1.17,-.01],[sd*.295,.93,.01],.008,.01,.007,BONE,'Arm / elbow',B());
+    ell([sd*.3,.92,.02],[.024,.016,.016],BONE,'Wrist / hand',B());
+    [-2,-1,0,1].forEach(i=>{const x0=sd*.3+(i+.5)*sd*.011;spin([x0,.9,.025],[x0+(i+.5)*sd*.002,.8,.03],.006,.007,.006,BONE,'Wrist / hand',B());spin([x0,.8,.03],[x0+(i+.5)*sd*.003,.74,.03],.005,.005,.004,BONE,'Wrist / hand',B());});
+    spin([sd*.32,.9,.03],[sd*.35,.8,.04],.007,.008,.006,BONE,'Wrist / hand',B());
+    ell([sd*.115,1.0,-.01],[.075,.07,.022],BONE,'Hip / groin',B({rot:[.3,sd*.5,0]}));ell([sd*.03,.89,.05],[.03,.02,.015],BONE,'Hip / groin',B());ell([sd*.075,.88,.02],[.028,.04,.02],BONE,'Hip / groin',B());
+    ell(H,[.03,.03,.03],BONE,'Hip / groin',B(L()));spin(H,[sd*.125,.87,0],.014,.014,.014,BONE,'Hip / groin',B(L()));
+    spin(H,K,.02,.022,.03,BONE,'Quad',B(L()));ell([sd*.095,.5,.004],[.04,.03,.034],BONE,'Knee',B(L()));ell([sd*.095,.5,.05],[.026,.032,.014],BONE,'Knee',B(L()));
+    spin([sd*.095,.49,.01],[sd*.095,.1,0],.028,.017,.022,BONE,'Calf / shin',B(L()));spin([sd*.125,.48,-.01],[sd*.12,.09,-.01],.009,.009,.012,BONE,'Calf / shin',B(L()));
+    ell([sd*.095,.07,-.02],[.028,.03,.04],BONE,'Ankle',B(L()));ell([sd*.095,.07,.02],[.028,.026,.03],BONE,'Ankle',B(L()));
+    [0,1,2,3,4].forEach(i=>spin([sd*(.075+i*.0095),.03,.07],[sd*(.075+i*.0095),.025,.14],.006,.007,.005,BONE,'Foot',B(L())));
+    // ribs
+    for(let i=0;i<10;i++){const k=Math.sin((i+.6)/10*Math.PI*.9),a=.095+.07*k,b=.062+.04*k,y0=1.5-i*.036,pts=[];
+      for(let j=0;j<=14;j++){const f=.32+(Math.PI-.62)*j/14;pts.push(V(sd*a*Math.sin(f),y0-.035*j/14,.012-b*Math.cos(f)));}
+      mk(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts),24,.0055,6,false),BONE,'Chest',B());}
+  });
+  // spine + skull + sacrum
+  ell([0,1.77,0],[.088,.105,.096],BONE,'Neck',B());ell([0,1.71,.03],[.056,.04,.05],BONE,'Neck',B());
+  for(let i=0;i<24;i++){const y=1.66-i*.029,z=-.04-.02*Math.sin(Math.min(1,Math.max(0,(1.62-y)/.62))*Math.PI),area=i<7?'Neck':i<19?'Upper back':'Lower back',sz=.014+.007*Math.min(i,20)/20;ell([0,y,z],[sz*1.15,.011,sz],BONE,area,B());}
+  ell([0,.93,-.052],[.042,.06,.024],BONE,'Hip / groin',B());
+  const ma=meshes;
+  return {meshes:ma,all};
+}
+function areasOn(id,d){const e=FloStore.entries(id).find(x=>x.date===d);if(!e)return {e:null,areas:[]};const areas=(e.areas&&e.areas.length?e.areas:e.area?[{area:e.area,sev:e.areaSore||3}]:[]).filter(x=>x.area);return {e,areas};}
+function AnatomyView({mode,athletes,ath,onNav}){
+  useStore();
+  const isCoach=mode==='athletic',isSelf=mode==='personal';
+  const [selId,setSelId]=useState(()=>{if(!isCoach)return ath.id;const f=athletes.find(a=>latestAreas(a.id));return (f||athletes[0]).id;});
+  const subj=isCoach?(athletes.find(a=>a.id===selId)||athletes[0]):ath;
+  const T0=offD0();
+  const [mineAll,setMineAll]=useState(()=>{try{const o=JSON.parse(localStorage.getItem('flo_anat_me'))||{};return Object.keys(o).some(k=>/^\d{4}-/.test(k))?o:(Object.keys(o).length?{[T0]:o}:{});}catch(e){return {};}});
+  const [date,setDate]=useState(null),[calOpen,setCalOpen]=useState(false),[cm,setCm]=useState(()=>{const d=new Date();return [d.getFullYear(),d.getMonth()];});
+  const viewD=date||T0,editable=isSelf&&viewD===T0;
+  const mine=mineAll[viewD]||{};
+  const saveMine=m=>{const n={...mineAll,[T0]:m};setMineAll(n);try{localStorage.setItem('flo_anat_me',JSON.stringify(n));}catch(e){}};
+  const rep=isSelf?null:date?areasOn(subj.id,date):latestAreas(subj.id);
+  const sore={};
+  if(isSelf)Object.assign(sore,mine);else if(rep)rep.areas.forEach(a=>sore[a.area]=a.sev);
+  const [sel,setSel]=useState(null);
+  const [hover,setHover]=useState(null);
+  const [layer,setLayer]=useState('muscle');
+  const [gstate,setGstate]=useState('loading');
+  const host=useRef(null),S=useRef({});
+  useEffect(()=>{
+    const T=window.THREE;if(!T||!host.current)return;
+    const el=host.current,w=()=>el.clientWidth||600,h=()=>el.clientHeight||520;
+    const scene=new T.Scene(),cam=new T.PerspectiveCamera(32,w()/h(),.1,30);
+    cam.position.set(0,1.0,4.4);
+    const ren=new T.WebGLRenderer({antialias:true,alpha:true});ren.setPixelRatio(Math.min(2,window.devicePixelRatio||1));ren.setSize(w(),h());el.appendChild(ren.domElement);
+    ren.domElement.style.cssText='display:block;width:100%;height:100%;touch-action:none';
+    const ctl=new T.OrbitControls(cam,ren.domElement);ctl.target.set(0,.92,0);ctl.enablePan=false;ctl.enableDamping=true;ctl.minDistance=2.2;ctl.maxDistance=6.5;ctl.maxPolarAngle=Math.PI*.56;ctl.update();
+    scene.add(new T.AmbientLight(0xffffff,.55));
+    const d1=new T.DirectionalLight(0xffffff,.7);d1.position.set(2,3,3);scene.add(d1);
+    const d2=new T.DirectionalLight(0xffffff,.45);d2.position.set(-2,2,-3);scene.add(d2);
+    const floor=new T.Mesh(new T.CircleGeometry(.75,64),new T.MeshBasicMaterial({color:0x14b8a6,transparent:true,opacity:.1}));floor.rotation.x=-Math.PI/2;floor.position.y=-.005;scene.add(floor);
+    const ring=new T.Mesh(new T.RingGeometry(.74,.76,64),new T.MeshBasicMaterial({color:0x14b8a6,transparent:true,opacity:.35,side:T.DoubleSide}));ring.rotation.x=-Math.PI/2;scene.add(ring);
+    const bd=buildBody(T,scene),meshes=bd.meshes,ray=new T.Raycaster(),pt=new T.Vector2();
+    const GAREA={adductors:'Hip / groin',glute_max:'Hip / groin',glute_med:'Hip / groin',hip_flexors:'Hip / groin',hip_rotators:'Hip / groin',anterior_delt:'Shoulder',lateral_delt:'Shoulder',posterior_delt:'Shoulder',rotator_cuff:'Shoulder',biceps:'Arm / elbow',brachialis:'Arm / elbow',brachioradialis:'Arm / elbow',triceps_lateral:'Arm / elbow',triceps_long:'Arm / elbow',triceps_medial:'Arm / elbow',forearm_extensors:'Arm / elbow',forearm_flexors:'Arm / elbow',hand_muscles:'Wrist / hand',breathing:'Chest',pec_major_lower:'Chest',pec_major_upper:'Chest',serratus_anterior:'Chest',erector_spinae:'Lower back',rhomboids:'Upper back',mid_traps:'Upper back',upper_traps:'Upper back',lower_traps:'Upper back',upper_lats:'Upper back',lower_lats:'Upper back',teres_major:'Upper back',fibularis:'Calf / shin',gastrocnemius:'Calf / shin',soleus:'Calf / shin',tibialis_anterior:'Calf / shin',foot_muscles:'Foot',lateral_hamstrings:'Hamstring',medial_hamstrings:'Hamstring',neck_extensors:'Neck',neck_flexors:'Neck',obliques:'Core',rectus_abdominis:'Core',transverse_abdominis:'Core',rectus_femoris:'Quad',vastus_group:'Quad'};
+    const GCTX={body_context:'#cfc9c3',context_bone:'#b9b2a6',context_tendon:'#e3d7c0',context_skin:'#d9d2cb'},LEGA=['Quad','Hamstring','Knee','Calf / shin','Ankle','Foot'],GBASE='#e2dcd5';
+    S.current.mode='wait';
+    const finish=ok=>{S.current.mode=ok?'glb':'proc';S.current.setGstate&&S.current.setGstate(ok?'ok':'fail');};
+    try{ if(!T.GLTFLoader)throw new Error('no loader');
+      new T.GLTFLoader().load('assets/models/muscles.glb',gltf=>{try{
+        const root=gltf.scene,pivot=new T.Group();pivot.add(root);scene.add(pivot);
+        root.updateMatrixWorld(true);let bx=new T.Box3().setFromObject(root);const k=1.85/(bx.max.y-bx.min.y);root.scale.setScalar(k);root.updateMatrixWorld(true);bx=new T.Box3().setFromObject(root);root.position.set(-(bx.min.x+bx.max.x)/2,-bx.min.y,-(bx.min.z+bx.max.z)/2);pivot.updateMatrixWorld(true);
+        const cz=n=>{const o=root.getObjectByName(n);return o?new T.Box3().setFromObject(o).getCenter(new T.Vector3()).z:0;};
+        if(cz('pec_major_upper')<cz('erector_spinae')){pivot.rotation.y=Math.PI;pivot.updateMatrixWorld(true);}
+        root.children.slice().forEach(node=>{const nm=node.name,area=GAREA[nm];node.traverse(m=>{if(!m.isMesh)return;const hasC=!!m.geometry.attributes.color;
+          if(area){m.material=new T.MeshStandardMaterial({color:GBASE,roughness:.55,metalness:.02,vertexColors:hasC,side:T.DoubleSide,emissive:0x000000});m.userData={area,base:GBASE,layer:'g',leg:LEGA.includes(area)};meshes.push(m);bd.all.push(m);}
+          else{const c=GCTX[nm]||'#d0cac3';m.material=new T.MeshStandardMaterial({color:c,roughness:.6,metalness:.02,vertexColors:hasC,side:T.DoubleSide});if(nm==='context_skin'){m.material.transparent=true;m.material.opacity=.3;m.material.depthWrite=false;}m.raycast=()=>{};}});});
+        // joint hotspots for knee and ankle (no muscle there)
+        const pick=(n,fn)=>{const o=root.getObjectByName(n),pts=[];if(!o)return null;o.traverse(m=>{if(!m.isMesh)return;const p=m.geometry.attributes.position,v=new T.Vector3();for(let i=0;i<p.count;i++){v.fromBufferAttribute(p,i).applyMatrix4(m.matrixWorld);pts.push(v.clone());}});return fn(pts);};
+        const side=(pts,sg,dy,low)=>{const s=pts.filter(q=>q.x*sg>0),y0=low?Math.min(...s.map(q=>q.y)):Math.max(...s.map(q=>q.y)),c=s.filter(q=>Math.abs(q.y-y0)<dy),n=c.length||1;return [c.reduce((t,q)=>t+q.x,0)/n,y0,c.reduce((t,q)=>t+q.z,0)/n];};
+        [['vastus_group','Knee',.05,.056,.015],['tibialis_anterior','Ankle',.03,.04,.02]].forEach(([n,area,dy,rad,zo])=>[-1,1].forEach(sg=>{const c=pick(n,pts=>side(pts,sg,dy,true));if(!c)return;const mk=new T.Mesh(new T.SphereGeometry(rad,16,12),new T.MeshBasicMaterial({color:0x14b8a6,transparent:true,opacity:0,depthWrite:false,depthTest:false}));mk.position.set(c[0],area==='Ankle'?c[1]+.015:c[1]-.005,c[2]+zo);mk.userData={area,base:'#14b8a6',layer:'g',marker:true,leg:true};mk.renderOrder=5;scene.add(mk);meshes.push(mk);}));
+        finish(true);}catch(err){console.error(err);finish(false);}},undefined,()=>finish(false));
+    }catch(err){finish(false);}
+    const hit=ev=>{const r=ren.domElement.getBoundingClientRect();pt.set((ev.clientX-r.left)/r.width*2-1,-((ev.clientY-r.top)/r.height)*2+1);ray.setFromCamera(pt,cam);const ly=S.current.layer,vis=meshes.filter(m=>m.visible),gl=S.current.mode==='glb',bn=vis.filter(m=>m.userData.layer==='b'),mu=vis.filter(m=>m.userData.layer==='m');let i=[];if(gl)i=ray.intersectObjects(vis,false);else if(ly==='both'){i=ray.intersectObjects(bn,false);if(!i.length)i=ray.intersectObjects(mu,false);}else i=ray.intersectObjects(vis,false);return i.length?i[0].object:null;};
+    let down=null;
+    const onDown=e=>{down=[e.clientX,e.clientY];};
+    const onUp=e=>{if(down&&Math.hypot(e.clientX-down[0],e.clientY-down[1])<5){const m=hit(e);S.current.setSel&&S.current.setSel(m?m.userData.area:null);}down=null;};
+    const onMove=e=>{const m=hit(e);ren.domElement.style.cursor=m?'pointer':'grab';S.current.hov=m;S.current.setHover&&S.current.setHover(m?m.userData.area:null);};
+    ren.domElement.addEventListener('pointerdown',onDown);ren.domElement.addEventListener('pointerup',onUp);ren.domElement.addEventListener('pointermove',onMove);
+    const ro=new ResizeObserver(()=>{ren.setSize(w(),h());cam.aspect=w()/h();cam.updateProjectionMatrix();});ro.observe(el);
+    let raf,t0=performance.now();
+    const loop=()=>{raf=requestAnimationFrame(loop);const t=(performance.now()-t0)/1000,{sore:so={},sel:sl,layer:ly='muscle'}=S.current,cn=sl&&CONN[sl]||[];
+      const md=S.current.mode;bd.all.forEach(m=>{const L=m.userData.layer;m.visible=L==='g'?true:(md==='glb'||md==='wait')?false:(ly==='both'||(L==='m'&&ly==='muscle')||(L==='b'&&ly==='bone'));const tg=L==='m'&&md==='proc'&&ly==='both'?.2:1,mt=m.material,o=mt.opacity+(tg-mt.opacity)*.2;if(Math.abs(o-mt.opacity)>.002||mt.transparent!==(o<.995)){mt.opacity=o;mt.transparent=o<.995;mt.depthWrite=o>.9;mt.needsUpdate=true;}});
+      meshes.forEach(m=>{if(!m.visible)return;const a=m.userData.area,sv=Math.max(so[a]||0,m.userData.leg?(so['Legs (general)']||0):0),c=sv?new T.Color(SEV(sv)[1]):new T.Color(m.userData.base);if(m.userData.marker){m.material.color.set(sv?SEV(sv)[1]:'#14b8a6');m.material.opacity=sv?.8:(a===sl||S.current.hov===m)?.45:0;return;}m.material.color.lerp(c,.25);
+        const on=a===sl,lk=cn.includes(a),hv=S.current.hov===m;m.material.emissive.set(on?0x14b8a6:hv?0x335055:lk&&!sv?0x0f8f86:sv?c:0x000000);m.material.emissiveIntensity=on?.55:hv?.4:lk&&!sv?.3:sv?.06+.06*Math.sin(t*2.4):0;});
+      ctl.update();ren.render(scene,cam);};
+    loop();
+    S.current.view=side=>{cam.position.set(0,1.0,side==='back'?-4.4:4.4);ctl.target.set(0,.92,0);ctl.update();};
+    return()=>{cancelAnimationFrame(raf);ro.disconnect();ren.domElement.removeEventListener('pointerdown',onDown);ren.domElement.removeEventListener('pointerup',onUp);ren.domElement.removeEventListener('pointermove',onMove);ctl.dispose();ren.dispose();el.removeChild(ren.domElement);};
+  },[]);
+  S.current.sore=sore;S.current.sel=sel;S.current.layer=layer;S.current.setGstate=setGstate;S.current.setSel=setSel;S.current.setHover=setHover;
+  const rows=Object.entries(sore).filter(([,v])=>v>0).sort((a,b)=>b[1]-a[1]);
+  const when=date?(date===T0?'Today':fmt(date)):isSelf?'Today':rep?(rep.e.date===T0?'Today':fmt(rep.e.date)):'Latest';
+  const withData=new Set(isSelf?Object.keys(mineAll).filter(k=>Object.keys(mineAll[k]).length):FloStore.entries(subj.id).filter(e=>(e.areas&&e.areas.some(x=>x.area))||e.area).map(e=>e.date));
+  const detail=sel&&(
+    <div style={{borderTop:'1px solid var(--line)',marginTop:14,paddingTop:14}}>
+      <div style={{display:'flex',justifyContent:'space-between',alignItems:'baseline',gap:8,marginBottom:6}}><span style={{font:'700 15px/1.2 var(--font)',color:'var(--ink)'}}>{sel}</span>{sore[sel]?<span style={{font:'700 12px/1 var(--font)',color:SEV(sore[sel])[1]}}>{SEV(sore[sel])[0]} · {sore[sel]}/10</span>:<span style={{font:'500 12px/1 var(--font)',color:'var(--faint)'}}>No soreness reported</span>}</div>
+      {CONN[sel]&&<div style={{display:'flex',flexWrap:'wrap',alignItems:'center',gap:6,marginBottom:10}}><span style={{font:'700 9.5px/1 var(--font)',color:'var(--faint)',letterSpacing:'.8px',textTransform:'uppercase'}}>Connected to</span>{CONN[sel].map(c=><button key={c} onClick={()=>setSel(c)} style={{font:'600 11px/1 var(--font)',padding:'5px 9px',borderRadius:99,border:'1px solid var(--t-100)',background:sore[c]?SEV(sore[c])[1]+'22':'var(--t-50)',color:sore[c]?SEV(sore[c])[1]:'var(--t-600)',cursor:'pointer',whiteSpace:'nowrap'}}>{c}{sore[c]?' · '+sore[c]:''}</button>)}</div>}
+      {isSelf&&!editable?<div style={{font:'400 12.5px/1.5 var(--font)',color:'var(--faint)'}}>Only today can be edited.</div>:isSelf?<div>
+        <input type="range" min="1" max="10" step="1" value={sore[sel]||1} onChange={e=>saveMine({...mine,[sel]:+e.target.value})} className="ap-slider" style={{'--p':((sore[sel]||1)-1)/9*100+'%','--c':SEV(sore[sel]||1)[1]}}/>
+        <div style={{display:'flex',gap:8,marginTop:6}}>{!sore[sel]&&<button onClick={()=>saveMine({...mine,[sel]:3})} style={apb}>Mark as sore</button>}{sore[sel]&&<button onClick={()=>{const m={...mine};delete m[sel];saveMine(m);}} style={{...apb,background:'var(--surface)',color:'var(--t-600)',border:'1px solid var(--line)'}}>Clear</button>}</div>
+      </div>:rep&&rep.e&&sore[sel]?<div style={{font:'400 12.5px/1.6 var(--font)',color:'var(--faint)'}}>
+        <div>Reported {when==='Today'?'today':'on '+when}</div>
+        {rep.e.trained?<div>Training: <b style={{color:'var(--ink)',fontWeight:600}}>{rep.e.activity||'Trained'}</b>{rep.e.dur?' · '+rep.e.dur+' min':''}{rep.e.load?' · '+rep.e.load+' '+(LOADL[subj.sport]||''):''}</div>:<div>Rest day</div>}
+        {rep.e.fatigue!=null&&<div>Fatigue: <b style={{color:'var(--ink)',fontWeight:600}}>{rep.e.fatigue}/10 · {(FATB.find(b=>rep.e.fatigue>=b[1]&&rep.e.fatigue<=b[2])||FATB[0])[0]}</b></div>}
+        <div>Sleep: <b style={{color:'var(--ink)',fontWeight:600}}>{rep.e.sleep} h</b></div>
+        {rep.e.note&&<div style={{fontStyle:'italic',color:'var(--ink)',marginTop:4}}>“{rep.e.note}”</div>}
+      </div>:<div style={{font:'400 12.5px/1.5 var(--font)',color:'var(--faint)'}}>Nothing reported for this area.</div>}
+    </div>);
+  return <div style={{display:'flex',flexDirection:'column',gap:14,maxWidth:1320,width:'100%',margin:'0 auto'}}>
+    <div style={{display:'grid',gridTemplateColumns:'minmax(0,1.5fr) minmax(0,1fr)',gap:14,alignItems:'stretch'}} className="ap-split">
+      <div className="card" style={{padding:0,display:'flex',flexDirection:'column',minHeight:560}}>
+        <div className="card-hdr" style={{padding:'14px 16px 0',marginBottom:0,flexWrap:'wrap',rowGap:8,gap:8}}><span className="card-title">Anatomy View</span><div style={{display:'flex',gap:8,flexWrap:'wrap'}}>{gstate==='fail'&&<div style={{display:'flex',flex:'none',border:'1px solid var(--t-100)',borderRadius:10,overflow:'hidden'}}>{[['muscle','Muscles'],['bone','Skeleton'],['both','Both']].map(([k,l])=><button key={k} onClick={()=>setLayer(k)} style={{...apb,borderRadius:0,padding:'7px 11px',background:layer===k?'var(--t-500)':'var(--t-50)',color:layer===k?'#fff':'var(--t-600)'}}>{l}</button>)}</div>}<div style={{display:'flex',gap:6,flex:'none'}}>{['front','back'].map(s=><button key={s} onClick={()=>S.current.view&&S.current.view(s)} style={{...apb,padding:'7px 12px',background:'var(--t-50)',color:'var(--t-600)',border:'1px solid var(--t-100)',textTransform:'capitalize'}}>{s}</button>)}</div></div></div>
+        <div ref={host} style={{flex:1,minHeight:440,position:'relative'}}>{gstate==='loading'&&<div style={{position:'absolute',inset:0,display:'flex',alignItems:'center',justifyContent:'center',pointerEvents:'none',font:'500 13px/1.4 var(--font)',color:'var(--faint)',zIndex:1}}>Loading anatomy model…</div>}{!window.THREE&&<div style={{padding:24,color:'var(--faint)',font:'400 13px/1.5 var(--font)'}}>The 3D viewer could not load. Check your connection.</div>}</div>
+        <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',gap:10,flexWrap:'wrap',padding:'0 16px 14px',font:'400 11px/1.3 var(--font)',color:'var(--faint)'}}>
+          <span style={{minHeight:14}}>{hover?hover+(sore[hover]?' · '+sore[hover]+'/10':''):gstate==='fail'?'Detailed model unavailable offline. Showing simplified model.':'Drag to rotate, scroll to zoom, tap a muscle'}</span>
+          <span style={{flexBasis:'100%',font:'400 9.5px/1.3 var(--font)',opacity:.8}}>3D muscle model: Z-Anatomy / BodyParts3D, adapted by kalibismail, CC BY-SA 4.0</span><span style={{display:'flex',gap:12}}>{[['Mild','#f5b82e'],['Moderate','#f97316'],['Severe','#dc2626']].map(([l,c])=><span key={l} style={{display:'flex',alignItems:'center',gap:5}}><span style={{width:9,height:9,borderRadius:3,background:c}}/>{l}</span>)}</span>
+        </div>
+      </div>
+      <div className="card" style={{display:'flex',flexDirection:'column',position:'relative'}}>
+        <div className="card-hdr"><span className="card-title">{isSelf?'My sore areas':'Reported areas'}</span><div>
+          <button onClick={()=>setCalOpen(o=>!o)} style={{display:'flex',alignItems:'center',gap:6,background:'var(--t-50)',border:'1px solid var(--t-100)',borderRadius:8,padding:'6px 10px',font:'600 11.5px/1 var(--font)',color:'var(--t-600)',cursor:'pointer',whiteSpace:'nowrap'}}><svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5"><rect x="2" y="3" width="12" height="11" rx="2"/><path d="M2 6.5h12M5.5 1.5v3M10.5 1.5v3"/></svg>{when} ▾</button>
+          {calOpen&&<><div onClick={()=>setCalOpen(false)} style={{position:'fixed',inset:0,zIndex:40}}/>
+          <div style={{position:'absolute',left:10,right:10,top:48,zIndex:41,background:'var(--surface)',border:'1px solid var(--line)',borderRadius:12,boxShadow:'0 10px 30px rgba(0,0,0,.18)',padding:12}}>
+            {(()=>{const [y,m]=cm,first=new Date(y,m,1),off=(first.getDay()+6)%7,dim=new Date(y,m+1,0).getDate(),cells=[];for(let i=0;i<off;i++)cells.push(null);for(let d=1;d<=dim;d++)cells.push(d);
+              const iso=d=>y+'-'+String(m+1).padStart(2,'0')+'-'+String(d).padStart(2,'0');
+              return <>
+              <div style={{display:'flex',alignItems:'center',justifyContent:'space-between',marginBottom:8}}>
+                <button onClick={()=>setCm(m?[y,m-1]:[y-1,11])} style={calNav}>‹</button>
+                <span style={{font:'700 12.5px/1 var(--font)',color:'var(--ink)'}}>{first.toLocaleDateString('en-US',{month:'long',year:'numeric'})}</span>
+                <button onClick={()=>setCm(m<11?[y,m+1]:[y+1,0])} style={calNav}>›</button>
+              </div>
+              <div style={{display:'grid',gridTemplateColumns:'repeat(7,1fr)',gap:2,textAlign:'center'}}>
+                {'MTWTFSS'.split('').map((d,i)=><span key={i} style={{font:'600 9.5px/1 var(--font)',color:'var(--faint)',padding:'4px 0'}}>{d}</span>)}
+                {cells.map((d,i)=>{if(!d)return <span key={i}/>;const k=iso(d),fut=k>T0,on=viewD===k,has=withData.has(k);
+                  return <button key={i} disabled={fut} onClick={()=>{setDate(k);setSel(null);setCalOpen(false);}} style={{position:'relative',height:32,borderRadius:8,border:k===T0&&!on?'1px solid var(--t-400)':'1px solid transparent',background:on?'var(--t-500)':'none',color:on?'#fff':fut?'var(--line)':'var(--ink)',font:'600 12px/1 var(--font)',cursor:fut?'default':'pointer'}}>{d}{has&&<span style={{position:'absolute',left:'50%',bottom:3,width:4,height:4,marginLeft:-2,borderRadius:'50%',background:on?'#fff':'#f97316'}}/>}</button>;})}
+              </div>
+              <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',marginTop:10,font:'400 10.5px/1 var(--font)',color:'var(--faint)'}}><span style={{display:'flex',alignItems:'center',gap:5}}><span style={{width:5,height:5,borderRadius:'50%',background:'#f97316'}}/>Sore areas logged</span><button onClick={()=>{setDate(null);setSel(null);setCalOpen(false);}} style={{...apb,padding:'6px 10px',fontSize:11}}>{isSelf?'Today':'Latest'}</button></div></>;})()}
+          </div></>}
+        </div></div>
+        {isCoach&&<select value={selId} onChange={e=>{setSelId(+e.target.value);setSel(null);}} style={{width:'100%',border:'1.5px solid var(--line)',borderRadius:10,padding:'9px 11px',font:'600 13px/1.2 var(--font)',color:'var(--ink)',background:'var(--surface)',outline:'none',marginBottom:12}}>{athletes.map(a=>{const r=latestAreas(a.id);return <option key={a.id} value={a.id}>{a.name} · {a.sport}{r?' ('+r.areas.length+' sore)':''}</option>;})}</select>}
+        {!isSelf&&!isCoach&&<div style={{font:'400 12px/1.4 var(--font)',color:'var(--faint)',marginBottom:10}}>From your Daily Check-in.</div>}
+        {rows.length?rows.map(([a,v])=><button key={a} onClick={()=>setSel(a)} style={{display:'block',width:'100%',textAlign:'left',background:sel===a?'var(--t-50)':'none',border:'none',borderTop:'1px solid var(--line)',padding:'10px 4px',cursor:'pointer'}}>
+          <div style={{display:'flex',justifyContent:'space-between',gap:8,font:'600 12.5px/1.3 var(--font)',color:'var(--ink)',marginBottom:8}}><span style={{whiteSpace:'nowrap',flex:'none'}}>{a}</span><span style={{color:SEV(v)[1],whiteSpace:'nowrap',flex:'none'}}>{SEV(v)[0]} · {v}/10</span></div>
+          <div style={{height:6,background:'var(--line)',borderRadius:99,overflow:'hidden'}}><div style={{height:'100%',width:v*10+'%',background:SEV(v)[1]}}/></div>
+        </button>):<div style={{font:'400 13px/1.5 var(--font)',color:'var(--faint)',padding:'6px 0'}}>{date&&date!==T0?(isSelf?'No sore areas were marked on this day.':'No sore areas reported on this date.'):isSelf?'Tap a body area on the model to mark it as sore.':isCoach?subj.name.split(' ')[0]+' has not reported any sore areas.':'No sore areas reported yet. Add them in your Daily Check-in.'}{!date&&!isSelf&&!isCoach&&onNav&&<div style={{marginTop:12}}><button onClick={()=>onNav('at-checkin')} style={apb}>Check In</button></div>}</div>}
+        {detail}
+        {!sel&&rows.length>0&&<div style={{font:'400 11.5px/1.4 var(--font)',color:'var(--faint)',marginTop:'auto',paddingTop:12}}>Select an area to see training details from that check-in.</div>}
+      </div>
+    </div>
+  </div>;
+}
+const calNav={width:28,height:28,borderRadius:8,border:'1px solid var(--line)',background:'var(--surface)',color:'var(--ink)',cursor:'pointer',font:'400 16px/1 var(--font)'};
+const apb={background:'var(--t-500)',border:'none',borderRadius:10,padding:'9px 14px',font:'600 12px/1 var(--font)',color:'#fff',cursor:'pointer',whiteSpace:'nowrap'};
+const offD0=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');};
+const fmt=s=>{const [y,m,d]=s.split('-').map(Number);return new Date(y,m-1,d).toLocaleDateString('en-US',{month:'short',day:'numeric'});};
+Object.assign(window,{AnatomyView});
+})();
