@@ -145,12 +145,12 @@ function AnatomyView({mode,athletes,ath,onNav}){
     S.current.mode='wait';
     const ctx=[],organs=[];
     // Organ layer: lazy-loaded the first time Organs is chosen, added under the muscle model's root so it shares its scale and centring.
-    const OCOL={hypothalamus:'#d9a0a8',pituitary:'#c98a95',pineal:'#c9a27a',thyroid:'#c0505a',parathyroid:'#e0a040',thymus:'#e8c4a8',heart:'#b8323c',lungs:'#e7a3a8',liver:'#8b3a2e',gallbladder:'#5f8a3a',stomach:'#d98c86',pancreas:'#e3b26a',spleen:'#7d3048',intestines:'#d9a483',kidneys:'#9b3f3a',adrenals:'#e0a040',bladder:'#e8c77a',testes:'#e3c0b0'};
+    const OCOL={brain:'#e9c4c8',hypothalamus:'#d9a0a8',pituitary:'#c98a95',pineal:'#c9a27a',thyroid:'#c0505a',parathyroid:'#e0a040',thymus:'#e8c4a8',heart:'#b8323c',lungs:'#e7a3a8',liver:'#8b3a2e',gallbladder:'#5f8a3a',stomach:'#d98c86',pancreas:'#e3b26a',spleen:'#7d3048',intestines:'#d9a483',kidneys:'#9b3f3a',adrenals:'#e0a040',bladder:'#e8c77a',testes:'#e3c0b0'};
     S.current.loadOrgans=()=>{if(S.current.oload||!S.current.root)return;S.current.oload=true;S.current.setOstate&&S.current.setOstate('loading');
       new T.GLTFLoader().load('assets/models/organs.glb',g=>{try{S.current.root.add(g.scene);
-        g.scene.traverse(m=>{if(!m.isMesh)return;let n=m;while(n&&!OCOL[n.name])n=n.parent;const key=n?n.name:m.name,col=OCOL[key]||'#c98a8a',lung=key==='lungs';
-          m.material=new T.MeshStandardMaterial({color:col,roughness:.5,metalness:.03,side:T.DoubleSide,emissive:0x000000,transparent:true,opacity:lung?.5:1,depthWrite:!lung});
-          m.renderOrder=lung?3:2;m.userData={organ:key,base:col,op:lung?.5:1};organs.push(m);});
+        g.scene.traverse(m=>{if(!m.isMesh)return;let n=m;while(n&&!OCOL[n.name])n=n.parent;const key=n?n.name:m.name,col=OCOL[key]||'#c98a8a',lung=key==='lungs'||key==='brain'; /* see-through organs */
+          m.material=new T.MeshStandardMaterial({color:col,roughness:.5,metalness:.03,side:T.DoubleSide,emissive:0x000000,transparent:true,opacity:lung?(key==='brain'?.35:.5):1,depthWrite:!lung});
+          m.renderOrder=lung?3:2;m.userData={organ:key,base:col,op:lung?(key==='brain'?.35:.5):1,glass:lung};organs.push(m);});
         S.current.organKeys=organs.map(m=>m.userData.organ);S.current.setOstate&&S.current.setOstate('ok');S.current.pendingFocus&&S.current.focus(S.current.pendingFocus);
       }catch(err){console.error(err);S.current.setOstate&&S.current.setOstate('fail');}},undefined,()=>{S.current.oload=false;S.current.setOstate&&S.current.setOstate('fail');});};
     const finish=ok=>{S.current.mode=ok?'glb':'proc';S.current.setGstate&&S.current.setGstate(ok?'ok':'fail');};
@@ -170,7 +170,7 @@ function AnatomyView({mode,athletes,ath,onNav}){
         finish(true);}catch(err){console.error(err);finish(false);}},undefined,()=>finish(false));
     }catch(err){finish(false);}
     const hit=ev=>{const r=ren.domElement.getBoundingClientRect();pt.set((ev.clientX-r.left)/r.width*2-1,-((ev.clientY-r.top)/r.height)*2+1);ray.setFromCamera(pt,cam);
-      if(S.current.view3d==='organs'){const oi=ray.intersectObjects(organs,false);if(!oi.length)return null;const nl=oi.find(x=>x.object.userData.organ!=='lungs');return (oi[0].object.userData.organ==='lungs'&&nl?nl:oi[0]).object;} /* lungs are see-through: prefer the organ behind them */const ly=S.current.layer,vis=meshes.filter(m=>m.visible),gl=S.current.mode==='glb',bn=vis.filter(m=>m.userData.layer==='b'),mu=vis.filter(m=>m.userData.layer==='m');let i=[];if(gl)i=ray.intersectObjects(vis,false);else if(ly==='both'){i=ray.intersectObjects(bn,false);if(!i.length)i=ray.intersectObjects(mu,false);}else i=ray.intersectObjects(vis,false);return i.length?i[0].object:null;};
+      if(S.current.view3d==='organs'){const oi=ray.intersectObjects(organs,false);if(!oi.length)return null;const nl=oi.find(x=>!x.object.userData.glass);return (oi[0].object.userData.glass&&nl?nl:oi[0]).object;} /* lungs and brain are see-through: prefer the organ behind them */const ly=S.current.layer,vis=meshes.filter(m=>m.visible),gl=S.current.mode==='glb',bn=vis.filter(m=>m.userData.layer==='b'),mu=vis.filter(m=>m.userData.layer==='m');let i=[];if(gl)i=ray.intersectObjects(vis,false);else if(ly==='both'){i=ray.intersectObjects(bn,false);if(!i.length)i=ray.intersectObjects(mu,false);}else i=ray.intersectObjects(vis,false);return i.length?i[0].object:null;};
     let down=null;
     const onDown=e=>{down=[e.clientX,e.clientY];};
     const onUp=e=>{if(down&&Math.hypot(e.clientX-down[0],e.clientY-down[1])<5){const m=hit(e);if(S.current.view3d==='organs'){if(m)S.current.setOrgan&&S.current.setOrgan(m.userData.organ);}else S.current.setSel&&S.current.setSel(m?m.userData.area:null);}down=null;};
@@ -181,7 +181,7 @@ function AnatomyView({mode,athletes,ath,onNav}){
     const fade=(mt,tg,dw)=>{const o=mt.opacity+(tg-mt.opacity)*.2;if(Math.abs(o-mt.opacity)>.002){mt.opacity=Math.abs(tg-o)<.003?tg:o;mt.transparent=true;mt.depthWrite=dw!=null?dw:mt.opacity>.9;mt.needsUpdate=true;}};
     const loop=()=>{raf=requestAnimationFrame(loop);const t=(performance.now()-t0)/1000,{sore:so={},sel:sl,layer:ly='muscle'}=S.current,cn=sl&&CONN[sl]||[],om=S.current.view3d==='organs',og=S.current.organ;
       ctx.forEach(m=>fade(m.material,om?Math.min(.1,m.userData.op):m.userData.op,om?false:m.userData.op>.9));
-      organs.forEach(m=>{m.visible=om;if(!om)return;const k=m.userData.organ,on=k===og,hv=S.current.hov===m;fade(m.material,og&&!on?Math.min(.3,m.userData.op):m.userData.op,k==='lungs'||(og&&!on)?false:true);
+      organs.forEach(m=>{m.visible=om;if(!om)return;const k=m.userData.organ,on=k===og,hv=S.current.hov===m;fade(m.material,og&&!on?Math.min(m.userData.glass?.15:.3,m.userData.op):m.userData.op,m.userData.glass||(og&&!on)?false:true);
         m.material.emissive.set(on?m.userData.base:hv?0x335055:0x000000);m.material.emissiveIntensity=on?.32+.12*Math.sin(t*2.4):hv?.4:0;});
       const cg=S.current.camGoal;if(cg){ctl.target.lerp(cg.t,.14);cam.position.lerp(cg.p,.14);if(ctl.target.distanceTo(cg.t)<.002&&cam.position.distanceTo(cg.p)<.004)S.current.camGoal=null;}
       const md=S.current.mode;bd.all.forEach(m=>{const L=m.userData.layer;m.visible=L==='g'?true:(md==='glb'||md==='wait')?false:(ly==='both'||(L==='m'&&ly==='muscle')||(L==='b'&&ly==='bone'));const tg=om&&L==='g'?.09:L==='m'&&md==='proc'&&ly==='both'?.2:1,mt=m.material,o=mt.opacity+(tg-mt.opacity)*.2;if(Math.abs(o-mt.opacity)>.002||mt.transparent!==(o<.995)){mt.opacity=o;mt.transparent=o<.995;mt.depthWrite=o>.9;mt.needsUpdate=true;}});

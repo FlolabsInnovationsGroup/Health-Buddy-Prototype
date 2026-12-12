@@ -13,6 +13,17 @@ G={'hypothalamus':['Hypothalamus'],'pituitary':['Adenohypophysis','Neurohypophys
 'liver':['Liver'],'gallbladder':['Gallbladder'],'stomach':['Stomach'],'pancreas':['Pancreas'],'spleen':['Spleen'],
 'intestines':['Duodenum','Ascending colon','Transverse colon','Descending colon','Sigmoid colon'],
 'kidneys':['Kidney.l','Kidney.r'],'adrenals':['Suprarenal gland.l','Suprarenal gland.r'],'bladder':['Urinary bladder'],'testes':['Testis.l','Testis.r']}
+# Brain: every mesh under the atlas's Brain group, minus the glands shown on their own and small internal parts.
+import re
+def _desc(o,out):
+    for c in o.children:
+        if c.type=='MESH' and len(c.data.polygons)>0: out.append(c.name)
+        _desc(c,out)
+    return out
+_EXCL=re.compile(r'(?i)hypothal|hypophys|pineal|ventricle|nucleus|optic|lat_fis|commissure|stria|fissure|aqueduct|tract|lemniscus|fasciculus|funiculus|habenula|mamillary|geniculate|septal|amygdal|globus|putamen|lentiform|caudate|thalamus|capsule|corpus callosum|fornix|hippocamp|claustrum|insula|red nucleus|colliculus|olive|pyramid')
+G['brain']=[n for n in dict.fromkeys(_desc(bpy.data.objects['Brain.g'],[])) if not _EXCL.search(n)]
+print('brain parts',len(G['brain']))
+BUDGET={'brain':16000}
 # Z-Anatomy world (Z-up, metres, front=-y) -> muscles.glb native frame, fitted on rectus abdominis, glutes and pecs.
 S=1.045
 sc=bpy.context.scene
@@ -33,8 +44,9 @@ for key,names in G.items():
     me=bpy.data.meshes.new(key);bm.to_mesh(me);bm.free()
     ob=bpy.data.objects.new(key,me);coll.objects.link(ob)
     n=len(me.polygons)
-    if n>2500:
-        md=ob.modifiers.new('d','DECIMATE');md.ratio=2500/n
+    lim=BUDGET.get(key,2500)
+    if n>lim:
+        md=ob.modifiers.new('d','DECIMATE');md.ratio=lim/n
     for p in me.polygons:p.use_smooth=True
     print(key,len(me.vertices),n)
 for o in coll.objects:o.select_set(True)
