@@ -1147,7 +1147,12 @@ function CoachCalendar({onNav,sportKey}){
 
 /* ─── RECORDS TAB ─── */
 function RecordsTab({mode}) {
-  const RC = mode==='athlete'?REC_CATS_ATH:REC_CATS;
+  const RC0 = mode==='athlete'?REC_CATS_ATH:REC_CATS;
+  // Lab results the user added from the Anatomy View organ explorer (localStorage flo_labs_v1) are listed with their lab records.
+  const RC = React.useMemo(()=>{const FL=window.FloLabs,U=window.FloLabsUtil;if(!FL||!U)return RC0;let aid=4;try{aid=+(localStorage.getItem('flo_desktop_athlete')||4);}catch(e){}
+    const pk=mode==='athlete'?'athlete:'+aid:'wellness',mine=FL.userResults(pk).slice().sort((a,b)=>(b.dateSort||'').localeCompare(a.dateSort||''));if(!mine.length)return RC0;
+    const items=mine.map(r=>({title:(FL.biomarkers[r.key]||{name:r.key}).name,result:U.fmtVal(r),date:U.fmtDate(r),note:'Added by you · Lab range: '+U.rng(r)}));
+    return RC0.map(c=>c.key!=='labs'?c:{...c,items:[...items,...c.items],count:c.count+items.length,last:items[0].date});},[mode,RC0]);
   const [expanded, setExpanded] = useState(null);
   const [uploadOpen, setUploadOpen] = useState(false);
   const [upCat, setUpCat] = useState(RC[0].key);

@@ -104,6 +104,7 @@ function buildBody(THREE,scene){
   return {meshes:ma,all};
 }
 function areasOn(id,d){const e=FloStore.entries(id).find(x=>x.date===d);if(!e)return {e:null,areas:[]};const areas=(e.areas&&e.areas.length?e.areas:e.area?[{area:e.area,sev:e.areaSore||3}]:[]).filter(x=>x.area);return {e,areas};}
+const OA=window.OrganAtlas||{organs:{}};
 function AnatomyView({mode,athletes,ath,onNav}){
   useStore();
   const isCoach=mode==='athletic',isSelf=mode==='personal';
@@ -122,6 +123,8 @@ function AnatomyView({mode,athletes,ath,onNav}){
   const [hover,setHover]=useState(null);
   const [layer,setLayer]=useState('muscle');
   const [gstate,setGstate]=useState('loading');
+  const [view3d,setView3d]=useState('muscles'),[organ,setOrgan]=useState(null),[ohover,setOhover]=useState(null),[ostate,setOstate]=useState('idle');
+  const panelRef=useRef(null);
   const host=useRef(null),S=useRef({});
   useEffect(()=>{
     const T=window.THREE;if(!T||!host.current)return;
@@ -140,40 +143,64 @@ function AnatomyView({mode,athletes,ath,onNav}){
     const GAREA={adductors:'Hip / groin',glute_max:'Hip / groin',glute_med:'Hip / groin',hip_flexors:'Hip / groin',hip_rotators:'Hip / groin',anterior_delt:'Shoulder',lateral_delt:'Shoulder',posterior_delt:'Shoulder',rotator_cuff:'Shoulder',biceps:'Arm / elbow',brachialis:'Arm / elbow',brachioradialis:'Arm / elbow',triceps_lateral:'Arm / elbow',triceps_long:'Arm / elbow',triceps_medial:'Arm / elbow',forearm_extensors:'Arm / elbow',forearm_flexors:'Arm / elbow',hand_muscles:'Wrist / hand',breathing:'Chest',pec_major_lower:'Chest',pec_major_upper:'Chest',serratus_anterior:'Chest',erector_spinae:'Lower back',rhomboids:'Upper back',mid_traps:'Upper back',upper_traps:'Upper back',lower_traps:'Upper back',upper_lats:'Upper back',lower_lats:'Upper back',teres_major:'Upper back',fibularis:'Calf / shin',gastrocnemius:'Calf / shin',soleus:'Calf / shin',tibialis_anterior:'Calf / shin',foot_muscles:'Foot',lateral_hamstrings:'Hamstring',medial_hamstrings:'Hamstring',neck_extensors:'Neck',neck_flexors:'Neck',obliques:'Core',rectus_abdominis:'Core',transverse_abdominis:'Core',rectus_femoris:'Quad',vastus_group:'Quad'};
     const GCTX={body_context:'#cfc9c3',context_bone:'#b9b2a6',context_tendon:'#e3d7c0',context_skin:'#d9d2cb'},LEGA=['Quad','Hamstring','Knee','Calf / shin','Ankle','Foot'],GBASE='#e2dcd5';
     S.current.mode='wait';
+    const ctx=[],organs=[];
+    // Organ layer: lazy-loaded the first time Organs is chosen, added under the muscle model's root so it shares its scale and centring.
+    const OCOL={hypothalamus:'#d9a0a8',pituitary:'#c98a95',pineal:'#c9a27a',thyroid:'#c0505a',parathyroid:'#e0a040',thymus:'#e8c4a8',heart:'#b8323c',lungs:'#e7a3a8',liver:'#8b3a2e',gallbladder:'#5f8a3a',stomach:'#d98c86',pancreas:'#e3b26a',spleen:'#7d3048',intestines:'#d9a483',kidneys:'#9b3f3a',adrenals:'#e0a040',bladder:'#e8c77a',testes:'#e3c0b0'};
+    S.current.loadOrgans=()=>{if(S.current.oload||!S.current.root)return;S.current.oload=true;S.current.setOstate&&S.current.setOstate('loading');
+      new T.GLTFLoader().load('assets/models/organs.glb',g=>{try{S.current.root.add(g.scene);
+        g.scene.traverse(m=>{if(!m.isMesh)return;let n=m;while(n&&!OCOL[n.name])n=n.parent;const key=n?n.name:m.name,col=OCOL[key]||'#c98a8a',lung=key==='lungs';
+          m.material=new T.MeshStandardMaterial({color:col,roughness:.5,metalness:.03,side:T.DoubleSide,emissive:0x000000,transparent:true,opacity:lung?.5:1,depthWrite:!lung});
+          m.renderOrder=lung?3:2;m.userData={organ:key,base:col,op:lung?.5:1};organs.push(m);});
+        S.current.organKeys=organs.map(m=>m.userData.organ);S.current.setOstate&&S.current.setOstate('ok');S.current.pendingFocus&&S.current.focus(S.current.pendingFocus);
+      }catch(err){console.error(err);S.current.setOstate&&S.current.setOstate('fail');}},undefined,()=>{S.current.oload=false;S.current.setOstate&&S.current.setOstate('fail');});};
     const finish=ok=>{S.current.mode=ok?'glb':'proc';S.current.setGstate&&S.current.setGstate(ok?'ok':'fail');};
     try{ if(!T.GLTFLoader)throw new Error('no loader');
       new T.GLTFLoader().load('assets/models/muscles.glb',gltf=>{try{
-        const root=gltf.scene,pivot=new T.Group();pivot.add(root);scene.add(pivot);
+        const root=gltf.scene,pivot=new T.Group();pivot.add(root);scene.add(pivot);S.current.root=root;
         root.updateMatrixWorld(true);let bx=new T.Box3().setFromObject(root);const k=1.85/(bx.max.y-bx.min.y);root.scale.setScalar(k);root.updateMatrixWorld(true);bx=new T.Box3().setFromObject(root);root.position.set(-(bx.min.x+bx.max.x)/2,-bx.min.y,-(bx.min.z+bx.max.z)/2);pivot.updateMatrixWorld(true);
         const cz=n=>{const o=root.getObjectByName(n);return o?new T.Box3().setFromObject(o).getCenter(new T.Vector3()).z:0;};
         if(cz('pec_major_upper')<cz('erector_spinae')){pivot.rotation.y=Math.PI;pivot.updateMatrixWorld(true);}
         root.children.slice().forEach(node=>{const nm=node.name,area=GAREA[nm];node.traverse(m=>{if(!m.isMesh)return;const hasC=!!m.geometry.attributes.color;
           if(area){m.material=new T.MeshStandardMaterial({color:GBASE,roughness:.55,metalness:.02,vertexColors:hasC,side:T.DoubleSide,emissive:0x000000});m.userData={area,base:GBASE,layer:'g',leg:LEGA.includes(area)};meshes.push(m);bd.all.push(m);}
-          else{const c=GCTX[nm]||'#d0cac3';m.material=new T.MeshStandardMaterial({color:c,roughness:.6,metalness:.02,vertexColors:hasC,side:T.DoubleSide});if(nm==='context_skin'){m.material.transparent=true;m.material.opacity=.3;m.material.depthWrite=false;}m.raycast=()=>{};}});});
+          else{const c=GCTX[nm]||'#d0cac3';m.material=new T.MeshStandardMaterial({color:c,roughness:.6,metalness:.02,vertexColors:hasC,side:T.DoubleSide});if(nm==='context_skin'){m.material.transparent=true;m.material.opacity=.3;m.material.depthWrite=false;}m.userData={ctx:true,op:nm==='context_skin'?.3:1};ctx.push(m);m.raycast=()=>{};}});});
         // joint hotspots for knee and ankle (no muscle there)
         const pick=(n,fn)=>{const o=root.getObjectByName(n),pts=[];if(!o)return null;o.traverse(m=>{if(!m.isMesh)return;const p=m.geometry.attributes.position,v=new T.Vector3();for(let i=0;i<p.count;i++){v.fromBufferAttribute(p,i).applyMatrix4(m.matrixWorld);pts.push(v.clone());}});return fn(pts);};
         const side=(pts,sg,dy,low)=>{const s=pts.filter(q=>q.x*sg>0),y0=low?Math.min(...s.map(q=>q.y)):Math.max(...s.map(q=>q.y)),c=s.filter(q=>Math.abs(q.y-y0)<dy),n=c.length||1;return [c.reduce((t,q)=>t+q.x,0)/n,y0,c.reduce((t,q)=>t+q.z,0)/n];};
         [['vastus_group','Knee',.05,.056,.015],['tibialis_anterior','Ankle',.03,.04,.02]].forEach(([n,area,dy,rad,zo])=>[-1,1].forEach(sg=>{const c=pick(n,pts=>side(pts,sg,dy,true));if(!c)return;const mk=new T.Mesh(new T.SphereGeometry(rad,16,12),new T.MeshBasicMaterial({color:0x14b8a6,transparent:true,opacity:0,depthWrite:false,depthTest:false}));mk.position.set(c[0],area==='Ankle'?c[1]+.015:c[1]-.005,c[2]+zo);mk.userData={area,base:'#14b8a6',layer:'g',marker:true,leg:true};mk.renderOrder=5;scene.add(mk);meshes.push(mk);}));
         finish(true);}catch(err){console.error(err);finish(false);}},undefined,()=>finish(false));
     }catch(err){finish(false);}
-    const hit=ev=>{const r=ren.domElement.getBoundingClientRect();pt.set((ev.clientX-r.left)/r.width*2-1,-((ev.clientY-r.top)/r.height)*2+1);ray.setFromCamera(pt,cam);const ly=S.current.layer,vis=meshes.filter(m=>m.visible),gl=S.current.mode==='glb',bn=vis.filter(m=>m.userData.layer==='b'),mu=vis.filter(m=>m.userData.layer==='m');let i=[];if(gl)i=ray.intersectObjects(vis,false);else if(ly==='both'){i=ray.intersectObjects(bn,false);if(!i.length)i=ray.intersectObjects(mu,false);}else i=ray.intersectObjects(vis,false);return i.length?i[0].object:null;};
+    const hit=ev=>{const r=ren.domElement.getBoundingClientRect();pt.set((ev.clientX-r.left)/r.width*2-1,-((ev.clientY-r.top)/r.height)*2+1);ray.setFromCamera(pt,cam);
+      if(S.current.view3d==='organs'){const oi=ray.intersectObjects(organs,false);if(!oi.length)return null;const nl=oi.find(x=>x.object.userData.organ!=='lungs');return (oi[0].object.userData.organ==='lungs'&&nl?nl:oi[0]).object;} /* lungs are see-through: prefer the organ behind them */const ly=S.current.layer,vis=meshes.filter(m=>m.visible),gl=S.current.mode==='glb',bn=vis.filter(m=>m.userData.layer==='b'),mu=vis.filter(m=>m.userData.layer==='m');let i=[];if(gl)i=ray.intersectObjects(vis,false);else if(ly==='both'){i=ray.intersectObjects(bn,false);if(!i.length)i=ray.intersectObjects(mu,false);}else i=ray.intersectObjects(vis,false);return i.length?i[0].object:null;};
     let down=null;
     const onDown=e=>{down=[e.clientX,e.clientY];};
-    const onUp=e=>{if(down&&Math.hypot(e.clientX-down[0],e.clientY-down[1])<5){const m=hit(e);S.current.setSel&&S.current.setSel(m?m.userData.area:null);}down=null;};
-    const onMove=e=>{const m=hit(e);ren.domElement.style.cursor=m?'pointer':'grab';S.current.hov=m;S.current.setHover&&S.current.setHover(m?m.userData.area:null);};
+    const onUp=e=>{if(down&&Math.hypot(e.clientX-down[0],e.clientY-down[1])<5){const m=hit(e);if(S.current.view3d==='organs'){if(m)S.current.setOrgan&&S.current.setOrgan(m.userData.organ);}else S.current.setSel&&S.current.setSel(m?m.userData.area:null);}down=null;};
+    const onMove=e=>{const m=hit(e);ren.domElement.style.cursor=m?'pointer':'grab';S.current.hov=m;if(S.current.view3d==='organs')S.current.setOhover&&S.current.setOhover(m?m.userData.organ:null);else S.current.setHover&&S.current.setHover(m?m.userData.area:null);};
     ren.domElement.addEventListener('pointerdown',onDown);ren.domElement.addEventListener('pointerup',onUp);ren.domElement.addEventListener('pointermove',onMove);
     const ro=new ResizeObserver(()=>{ren.setSize(w(),h());cam.aspect=w()/h();cam.updateProjectionMatrix();});ro.observe(el);
     let raf,t0=performance.now();
-    const loop=()=>{raf=requestAnimationFrame(loop);const t=(performance.now()-t0)/1000,{sore:so={},sel:sl,layer:ly='muscle'}=S.current,cn=sl&&CONN[sl]||[];
-      const md=S.current.mode;bd.all.forEach(m=>{const L=m.userData.layer;m.visible=L==='g'?true:(md==='glb'||md==='wait')?false:(ly==='both'||(L==='m'&&ly==='muscle')||(L==='b'&&ly==='bone'));const tg=L==='m'&&md==='proc'&&ly==='both'?.2:1,mt=m.material,o=mt.opacity+(tg-mt.opacity)*.2;if(Math.abs(o-mt.opacity)>.002||mt.transparent!==(o<.995)){mt.opacity=o;mt.transparent=o<.995;mt.depthWrite=o>.9;mt.needsUpdate=true;}});
-      meshes.forEach(m=>{if(!m.visible)return;const a=m.userData.area,sv=Math.max(so[a]||0,m.userData.leg?(so['Legs (general)']||0):0),c=sv?new T.Color(SEV(sv)[1]):new T.Color(m.userData.base);if(m.userData.marker){m.material.color.set(sv?SEV(sv)[1]:'#14b8a6');m.material.opacity=sv?.8:(a===sl||S.current.hov===m)?.45:0;return;}m.material.color.lerp(c,.25);
+    const fade=(mt,tg,dw)=>{const o=mt.opacity+(tg-mt.opacity)*.2;if(Math.abs(o-mt.opacity)>.002){mt.opacity=Math.abs(tg-o)<.003?tg:o;mt.transparent=true;mt.depthWrite=dw!=null?dw:mt.opacity>.9;mt.needsUpdate=true;}};
+    const loop=()=>{raf=requestAnimationFrame(loop);const t=(performance.now()-t0)/1000,{sore:so={},sel:sl,layer:ly='muscle'}=S.current,cn=sl&&CONN[sl]||[],om=S.current.view3d==='organs',og=S.current.organ;
+      ctx.forEach(m=>fade(m.material,om?Math.min(.1,m.userData.op):m.userData.op,om?false:m.userData.op>.9));
+      organs.forEach(m=>{m.visible=om;if(!om)return;const k=m.userData.organ,on=k===og,hv=S.current.hov===m;fade(m.material,og&&!on?Math.min(.3,m.userData.op):m.userData.op,k==='lungs'||(og&&!on)?false:true);
+        m.material.emissive.set(on?m.userData.base:hv?0x335055:0x000000);m.material.emissiveIntensity=on?.32+.12*Math.sin(t*2.4):hv?.4:0;});
+      const cg=S.current.camGoal;if(cg){ctl.target.lerp(cg.t,.14);cam.position.lerp(cg.p,.14);if(ctl.target.distanceTo(cg.t)<.002&&cam.position.distanceTo(cg.p)<.004)S.current.camGoal=null;}
+      const md=S.current.mode;bd.all.forEach(m=>{const L=m.userData.layer;m.visible=L==='g'?true:(md==='glb'||md==='wait')?false:(ly==='both'||(L==='m'&&ly==='muscle')||(L==='b'&&ly==='bone'));const tg=om&&L==='g'?.09:L==='m'&&md==='proc'&&ly==='both'?.2:1,mt=m.material,o=mt.opacity+(tg-mt.opacity)*.2;if(Math.abs(o-mt.opacity)>.002||mt.transparent!==(o<.995)){mt.opacity=o;mt.transparent=o<.995;mt.depthWrite=o>.9;mt.needsUpdate=true;}});
+      meshes.forEach(m=>{if(!m.visible)return;if(om){if(m.userData.marker)m.material.opacity=0;else m.material.emissive.set(0x000000);return;}const a=m.userData.area,sv=Math.max(so[a]||0,m.userData.leg?(so['Legs (general)']||0):0),c=sv?new T.Color(SEV(sv)[1]):new T.Color(m.userData.base);if(m.userData.marker){m.material.color.set(sv?SEV(sv)[1]:'#14b8a6');m.material.opacity=sv?.8:(a===sl||S.current.hov===m)?.45:0;return;}m.material.color.lerp(c,.25);
         const on=a===sl,lk=cn.includes(a),hv=S.current.hov===m;m.material.emissive.set(on?0x14b8a6:hv?0x335055:lk&&!sv?0x0f8f86:sv?c:0x000000);m.material.emissiveIntensity=on?.55:hv?.4:lk&&!sv?.3:sv?.06+.06*Math.sin(t*2.4):0;});
       ctl.update();ren.render(scene,cam);};
     loop();
-    S.current.view=side=>{cam.position.set(0,1.0,side==='back'?-4.4:4.4);ctl.target.set(0,.92,0);ctl.update();};
+    S.current.view=side=>{S.current.camGoal=null;S.current.side=side;cam.position.set(0,1.0,side==='back'?-4.4:4.4);ctl.target.set(0,.92,0);ctl.update();};
+    S.current.full=()=>{const om=S.current.view3d==='organs',sd=S.current.side==='back'?-1:1;S.current.camGoal={t:new T.Vector3(0,om?1.1:.92,0),p:new T.Vector3(0,om?1.15:1.0,sd*(om?3.2:4.4))};};
+    S.current.focus=key=>{S.current.pendingFocus=key;const ms=organs.filter(m=>m.userData.organ===key);if(!ms.length)return;S.current.pendingFocus=null;const b=new T.Box3();ms.forEach(m=>b.expandByObject(m));
+      const c=b.getCenter(new T.Vector3()),r=Math.max(.05,b.getSize(new T.Vector3()).length()/2),dir=cam.position.clone().sub(ctl.target);dir.y=Math.max(-.3,Math.min(.4,dir.y));dir.normalize();
+      S.current.camGoal={t:c,p:c.clone().add(dir.multiplyScalar(Math.min(2.2,Math.max(.85,r*5))))};};
+    S.current.setMin=v=>{ctl.minDistance=v;};
+    ctl.addEventListener('start',()=>{S.current.camGoal=null;});
     return()=>{cancelAnimationFrame(raf);ro.disconnect();ren.domElement.removeEventListener('pointerdown',onDown);ren.domElement.removeEventListener('pointerup',onUp);ren.domElement.removeEventListener('pointermove',onMove);ctl.dispose();ren.dispose();el.removeChild(ren.domElement);};
   },[]);
   S.current.sore=sore;S.current.sel=sel;S.current.layer=layer;S.current.setGstate=setGstate;S.current.setSel=setSel;S.current.setHover=setHover;
+  S.current.view3d=view3d;S.current.organ=organ;S.current.setOrgan=setOrgan;S.current.setOhover=setOhover;S.current.setOstate=setOstate;
+  useEffect(()=>{const c=S.current;if(!c.setMin)return;if(view3d==='organs'){c.setMin(.35);c.loadOrgans&&c.loadOrgans();if(organ&&!(OA.organs[organ]||{}).notInModel)c.focus(organ);else c.full();}else{c.setMin(2.2);setOhover(null);c.full();}},[view3d,organ,gstate]);
   const rows=Object.entries(sore).filter(([,v])=>v>0).sort((a,b)=>b[1]-a[1]);
   const when=date?(date===T0?'Today':fmt(date)):isSelf?'Today':rep?(rep.e.date===T0?'Today':fmt(rep.e.date)):'Latest';
   const withData=new Set(isSelf?Object.keys(mineAll).filter(k=>Object.keys(mineAll[k]).length):FloStore.entries(subj.id).filter(e=>(e.areas&&e.areas.some(x=>x.area))||e.area).map(e=>e.date));
@@ -193,15 +220,19 @@ function AnatomyView({mode,athletes,ath,onNav}){
       </div>:<div style={{font:'400 12.5px/1.5 var(--font)',color:'var(--faint)'}}>Nothing reported for this area.</div>}
     </div>);
   return <div style={{display:'flex',flexDirection:'column',gap:14,maxWidth:1320,width:'100%',margin:'0 auto'}}>
-    <div style={{display:'grid',gridTemplateColumns:'minmax(0,1.5fr) minmax(0,1fr)',gap:14,alignItems:'stretch'}} className="ap-split">
-      <div className="card" style={{padding:0,display:'flex',flexDirection:'column',minHeight:560}}>
-        <div className="card-hdr" style={{padding:'14px 16px 0',marginBottom:0,flexWrap:'wrap',rowGap:8,gap:8}}><span className="card-title">Anatomy View</span><div style={{display:'flex',gap:8,flexWrap:'wrap'}}>{gstate==='fail'&&<div style={{display:'flex',flex:'none',border:'1px solid var(--t-100)',borderRadius:10,overflow:'hidden'}}>{[['muscle','Muscles'],['bone','Skeleton'],['both','Both']].map(([k,l])=><button key={k} onClick={()=>setLayer(k)} style={{...apb,borderRadius:0,padding:'7px 11px',background:layer===k?'var(--t-500)':'var(--t-50)',color:layer===k?'#fff':'var(--t-600)'}}>{l}</button>)}</div>}<div style={{display:'flex',gap:6,flex:'none'}}>{['front','back'].map(s=><button key={s} onClick={()=>S.current.view&&S.current.view(s)} style={{...apb,padding:'7px 12px',background:'var(--t-50)',color:'var(--t-600)',border:'1px solid var(--t-100)',textTransform:'capitalize'}}>{s}</button>)}</div></div></div>
-        <div ref={host} style={{flex:1,minHeight:440,position:'relative'}}>{gstate==='loading'&&<div style={{position:'absolute',inset:0,display:'flex',alignItems:'center',justifyContent:'center',pointerEvents:'none',font:'500 13px/1.4 var(--font)',color:'var(--faint)',zIndex:1}}>Loading anatomy model…</div>}{!window.THREE&&<div style={{padding:24,color:'var(--faint)',font:'400 13px/1.5 var(--font)'}}>The 3D viewer could not load. Check your connection.</div>}</div>
+    <div style={{display:'grid',gridTemplateColumns:'minmax(0,1.5fr) minmax(0,1fr)',gap:14,alignItems:view3d==='organs'?'start':'stretch'}} className={'ap-split'+(view3d==='organs'?' ap-organ-mode':'')}>
+      <div className="card ap-3d" style={{padding:0,display:'flex',flexDirection:'column',minHeight:560}}>
+        <div className="card-hdr" style={{padding:'14px 16px 0',marginBottom:0,flexWrap:'wrap',rowGap:8,gap:8}}><span className="card-title">Anatomy View</span><div style={{display:'flex',gap:8,flexWrap:'wrap'}}>{gstate==='fail'&&<div style={{display:'flex',flex:'none',border:'1px solid var(--t-100)',borderRadius:10,overflow:'hidden'}}>{[['muscle','Muscles'],['bone','Skeleton'],['both','Both']].map(([k,l])=><button key={k} onClick={()=>setLayer(k)} style={{...apb,borderRadius:0,padding:'7px 11px',background:layer===k?'var(--t-500)':'var(--t-50)',color:layer===k?'#fff':'var(--t-600)'}}>{l}</button>)}</div>}{gstate==='ok'&&OA.organs&&<div role="group" aria-label="Body layer" style={{display:'flex',flex:'none',border:'1px solid var(--t-100)',borderRadius:10,overflow:'hidden'}}>{[['muscles','Muscles'],['organs','Organs']].map(([k,l])=><button key={k} aria-pressed={view3d===k} onClick={()=>{setView3d(k);setHover(null);}} style={{...apb,borderRadius:0,padding:'7px 12px',background:view3d===k?'var(--t-500)':'var(--t-50)',color:view3d===k?'#fff':'var(--t-600)'}}>{l}</button>)}</div>}<div style={{display:'flex',gap:6,flex:'none'}}>{['front','back'].map(s=><button key={s} onClick={()=>S.current.view&&S.current.view(s)} style={{...apb,padding:'7px 12px',background:'var(--t-50)',color:'var(--t-600)',border:'1px solid var(--t-100)',textTransform:'capitalize'}}>{s}</button>)}{view3d==='organs'&&<button onClick={()=>S.current.full&&S.current.full()} style={{...apb,padding:'7px 12px',background:'var(--t-50)',color:'var(--t-600)',border:'1px solid var(--t-100)'}}>Full body</button>}</div></div></div>
+        <div ref={host} style={{flex:1,minHeight:440,position:'relative'}}>{gstate==='loading'&&<div style={{position:'absolute',inset:0,display:'flex',alignItems:'center',justifyContent:'center',pointerEvents:'none',font:'500 13px/1.4 var(--font)',color:'var(--faint)',zIndex:1}}>Loading anatomy model…</div>}{view3d==='organs'&&ostate==='loading'&&<div style={{position:'absolute',inset:0,display:'flex',alignItems:'center',justifyContent:'center',pointerEvents:'none',font:'500 13px/1.4 var(--font)',color:'var(--faint)',zIndex:1}}>Loading organs…</div>}{view3d==='organs'&&ostate==='fail'&&<div style={{position:'absolute',left:12,right:12,top:12,zIndex:1,font:'500 12px/1.4 var(--font)',color:'#92400e',background:'#fef3c7',borderRadius:8,padding:'8px 10px'}}>The organ model could not load. You can still browse organs from the list.</div>}{view3d==='organs'&&organ&&OA.organs[organ]&&<div style={{position:'absolute',left:12,top:12,zIndex:1,display:'flex',alignItems:'center',gap:8,background:'var(--surface)',border:'1px solid var(--t-100)',borderRadius:99,padding:'5px 6px 5px 12px',boxShadow:'0 4px 14px rgba(0,0,0,.08)'}}><span style={{font:'700 12px/1 var(--font)',color:'var(--ink)'}}>{OA.organs[organ].name}</span><button className="ap-organ-jump" onClick={()=>panelRef.current&&panelRef.current.scrollIntoView({behavior:'smooth',block:'start'})} style={{...apb,padding:'6px 10px',fontSize:11}}>Details</button><button aria-label="Clear selection" onClick={()=>setOrgan(null)} style={{width:24,height:24,borderRadius:99,border:'none',background:'var(--t-50)',color:'var(--t-600)',cursor:'pointer',font:'600 12px/1 var(--font)'}}>✕</button></div>}{!window.THREE&&<div style={{padding:24,color:'var(--faint)',font:'400 13px/1.5 var(--font)'}}>The 3D viewer could not load. Check your connection.</div>}</div>
         <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',gap:10,flexWrap:'wrap',padding:'0 16px 14px',font:'400 11px/1.3 var(--font)',color:'var(--faint)'}}>
-          <span style={{minHeight:14}}>{hover?hover+(sore[hover]?' · '+sore[hover]+'/10':''):gstate==='fail'?'Detailed model unavailable offline. Showing simplified model.':'Drag to rotate, scroll to zoom, tap a muscle'}</span>
-          <span style={{flexBasis:'100%',font:'400 9.5px/1.3 var(--font)',opacity:.8}}>3D muscle model: Z-Anatomy / BodyParts3D, adapted by kalibismail, CC BY-SA 4.0</span><span style={{display:'flex',gap:12}}>{[['Mild','#f5b82e'],['Moderate','#f97316'],['Severe','#dc2626']].map(([l,c])=><span key={l} style={{display:'flex',alignItems:'center',gap:5}}><span style={{width:9,height:9,borderRadius:3,background:c}}/>{l}</span>)}</span>
+          <span style={{minHeight:14}}>{view3d==='organs'?(ohover&&OA.organs[ohover]?OA.organs[ohover].name:'Drag to rotate, pinch or scroll to zoom, tap an organ'):hover?hover+(sore[hover]?' · '+sore[hover]+'/10':''):gstate==='fail'?'Detailed model unavailable offline. Showing simplified model.':'Drag to rotate, scroll to zoom, tap a muscle'}</span>
+          <span style={{flexBasis:'100%',font:'400 9.5px/1.3 var(--font)',opacity:.8}}>3D muscle model: Z-Anatomy / BodyParts3D, adapted by kalibismail, CC BY-SA 4.0{view3d==='organs'?'. Organ models: Z-Anatomy / BodyParts3D, adapted, CC BY-SA 4.0':''}</span><span style={{display:view3d==='organs'?'none':'flex',gap:12}}>{[['Mild','#f5b82e'],['Moderate','#f97316'],['Severe','#dc2626']].map(([l,c])=><span key={l} style={{display:'flex',alignItems:'center',gap:5}}><span style={{width:9,height:9,borderRadius:3,background:c}}/>{l}</span>)}</span>
         </div>
       </div>
+      {view3d==='organs'?<div ref={panelRef} className="card" style={{display:'flex',flexDirection:'column',position:'relative',scrollMarginTop:12}}>
+        <div className="card-hdr"><span className="card-title">Organ explorer</span></div>
+        {window.OrganPanel?<OrganPanel organId={organ} mode={mode} athId={ath&&ath.id} inModel={!!organ&&!(OA.organs[organ]||{}).notInModel} onOrgan={setOrgan} onReset={()=>setOrgan(null)} onNav={onNav}/>:<div style={{color:'var(--faint)'}}>Organ details are unavailable.</div>}
+      </div>:
       <div className="card" style={{display:'flex',flexDirection:'column',position:'relative'}}>
         <div className="card-hdr"><span className="card-title">{isSelf?'My sore areas':'Reported areas'}</span><div>
           <button onClick={()=>setCalOpen(o=>!o)} style={{display:'flex',alignItems:'center',gap:6,background:'var(--t-50)',border:'1px solid var(--t-100)',borderRadius:8,padding:'6px 10px',font:'600 11.5px/1 var(--font)',color:'var(--t-600)',cursor:'pointer',whiteSpace:'nowrap'}}><svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5"><rect x="2" y="3" width="12" height="11" rx="2"/><path d="M2 6.5h12M5.5 1.5v3M10.5 1.5v3"/></svg>{when} ▾</button>
@@ -231,7 +262,7 @@ function AnatomyView({mode,athletes,ath,onNav}){
         </button>):<div style={{font:'400 13px/1.5 var(--font)',color:'var(--faint)',padding:'6px 0'}}>{date&&date!==T0?(isSelf?'No sore areas were marked on this day.':'No sore areas reported on this date.'):isSelf?'Tap a body area on the model to mark it as sore.':isCoach?subj.name.split(' ')[0]+' has not reported any sore areas.':'No sore areas reported yet. Add them in your Daily Check-in.'}{!date&&!isSelf&&!isCoach&&onNav&&<div style={{marginTop:12}}><button onClick={()=>onNav('at-checkin')} style={apb}>Check In</button></div>}</div>}
         {detail}
         {!sel&&rows.length>0&&<div style={{font:'400 11.5px/1.4 var(--font)',color:'var(--faint)',marginTop:'auto',paddingTop:12}}>Select an area to see training details from that check-in.</div>}
-      </div>
+      </div>}
     </div>
   </div>;
 }

@@ -49,7 +49,8 @@ Requirements: a modern browser with WebGL (Chrome, Edge, Firefox, Safari) and Py
       health-buddy.jsx          app shell: role picker, sidebar, Wellness and Coach screens, Health AI,
                                 shared data and components, root render
       athlete-portal.jsx        Athlete portal screens, check-ins, Endurance data, device entries
-      anatomy-view.jsx          Anatomy View (three.js scene, sore-area tracking)
+      organ-atlas.jsx           Organ explorer content (organs, hormones, biomarkers), lab-result store, OrganPanel UI
+      anatomy-view.jsx          Anatomy View (three.js scene, sore-area tracking, Muscles / Organs modes)
     vendor/                     react 18.3.1, react-dom 18.3.1, @babel/standalone 7.29.0,
                                 three 0.147.0 (+ OrbitControls, GLTFLoader), licenses/
     assets/
@@ -59,12 +60,13 @@ Requirements: a modern browser with WebGL (Chrome, Edge, Firefox, Safari) and Py
 
 ## Development notes
 
-- **Script order matters.** `index.html` loads `athlete-portal.jsx` and `anatomy-view.jsx` first, then `health-buddy.jsx`. The files share components through globals (`window`), and `health-buddy.jsx` renders `<App/>` at the end.
+- **Script order matters.** `index.html` loads `athlete-portal.jsx`, `organ-atlas.jsx` and `anatomy-view.jsx` first, then `health-buddy.jsx`. The files share components through globals (`window`), and `health-buddy.jsx` renders `<App/>` at the end.
 - **No build step.** Edit a file and reload. Babel compiles in the browser, so the console shows a warning about precompiling. That is expected in development.
 - **Production.** Precompile the JSX (Vite, esbuild or Babel CLI), switch to the React production builds, and serve the 3D model with long-lived caching.
 - **Roles.** Role state is read and written in `health-buddy.jsx` (search for `flo_desktop_role`). Each user type is a mode of the same shell: `personal` (Wellness), `athletic` (Coach) and `athlete` (Athlete, with an athlete id, default Kai Thompson). `applyRole()` sets the mode and the first tab.
 - **Data.** Sample data lives at the top of each file as constants (athletes `C_ATH`, schedules, goal sets, `PERF`, `FOOD_DB`, `REPLIES`). Replace these with API calls when a backend exists.
 - **3D model.** `anatomy-view.jsx` loads `assets/models/muscles.glb` and falls back to a simplified procedural body if it cannot load. Region names in the model are matched by name in the code, so keep them if you replace the model.
+- **Organ explorer.** The Anatomy View has a Muscles / Organs toggle (Muscles is the default and unchanged). Organs mode lazy-loads `assets/models/organs.glb` (18 organs, about 0.9 MB) and adds it under the muscle model's root node, so both share the same scale and position. Organ node names are the organ ids used in `organ-atlas.jsx`. Muscles and context meshes fade to about 10% opacity; the lungs are see-through and picking prefers the organ behind them. Selecting an organ focuses the camera on it. Content (organs, hormones and their producing organs, biomarkers) lives in `organ-atlas.jsx`. Lab results come only from the user's own records: built-in Health Records lab items (matched by title) plus results the user adds (`flo_labs_v1`, per profile `wellness` or `athlete:<id>`). No reference range is ever invented: status is shown only when the user entered the lab's range. Coach view does not show athlete lab results. Rebuild the organ model with `scripts/build-organ-model.py`.
 - **Edits made to the original source.** Only mechanical changes: the inline `<style>` and main inline script were moved verbatim into `css/health-buddy.css` and `js/health-buddy.jsx`; CDN script tags now point to `vendor/`; the Google Fonts link was replaced by `css/fonts.css`; and the model URL in `anatomy-view.jsx` now points to `assets/models/muscles.glb` instead of jsDelivr. Rendered screens were compared against the original and are pixel-identical, except where the original generates random sample numbers.
 
 ## What is still mocked or incomplete
@@ -85,7 +87,7 @@ This is a front-end prototype. There is no backend.
 | Notifications, reminders, calendar sync, email and SMS | Not implemented. | Notification service and calendar integrations |
 | Compliance | No audit log, consent flow or encryption. Treat all health data as requiring privacy review before real use. | Privacy and compliance work (for example HIPAA or GDPR, as applicable) |
 
-`localStorage` keys used: `flo_desktop_role`, `flo_desktop_athlete` (selected role and athlete), `flo_checkins_v1` (check-ins), `flo_plays_*` (recorded plays), `flo_anat_me` (sore areas), `flo_dev_conn` (connected devices), `flo_mot_*` (motivation).
+`localStorage` keys used: `flo_desktop_role`, `flo_desktop_athlete` (selected role and athlete), `flo_checkins_v1` (check-ins), `flo_plays_*` (recorded plays), `flo_anat_me` (sore areas), `flo_labs_v1` (lab results added in the organ explorer), `flo_dev_conn` (connected devices), `flo_mot_*` (motivation).
 
 ## Known issues
 
@@ -97,6 +99,7 @@ This is a front-end prototype. There is no backend.
 - React, ReactDOM, @babel/standalone and three.js: MIT (see `vendor/licenses/`).
 - Inter font: SIL Open Font License 1.1.
 - **3D muscle model (`assets/models/muscles.glb`): CC BY-SA 4.0.** It is adapted from Z-Anatomy and BodyParts3D. Redistribution is permitted if the credits, licence link and modification notice are kept (see `assets/models/MODEL-LICENSE.md`), and adaptations of the model must be shared under the same licence. The app already shows the credit line under the model. Keep it. The licence applies to the model, not to the app code.
+- **3D organ model (`assets/models/organs.glb`): CC BY-SA 4.0**, from the same Z-Anatomy / BodyParts3D source (see `assets/models/ORGANS-LICENSE.md`). The app shows the credit line in Organs mode.
 - App source code: your own project licence. None was specified in the source.
 
 ## How this package was tested
