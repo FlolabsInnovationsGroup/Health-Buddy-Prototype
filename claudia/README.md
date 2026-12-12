@@ -49,6 +49,7 @@ Requirements: a modern browser with WebGL (Chrome, Edge, Firefox, Safari) and Py
       health-buddy.jsx          app shell: role picker, sidebar, Wellness and Coach screens, Health AI,
                                 shared data and components, root render
       athlete-portal.jsx        Athlete portal screens, check-ins, Endurance data, device entries
+      muscle-atlas.jsx          Name, location and action of each of the 122 muscles in muscles.glb (keyed by material name)
       organ-atlas.jsx           Organ explorer content (organs, hormones, biomarkers), lab-result store, OrganPanel UI
       anatomy-view.jsx          Anatomy View (three.js scene, sore-area tracking, Muscles / Organs modes)
     vendor/                     react 18.3.1, react-dom 18.3.1, @babel/standalone 7.29.0,
@@ -60,7 +61,7 @@ Requirements: a modern browser with WebGL (Chrome, Edge, Firefox, Safari) and Py
 
 ## Development notes
 
-- **Script order matters.** `index.html` loads `athlete-portal.jsx`, `organ-atlas.jsx` and `anatomy-view.jsx` first, then `health-buddy.jsx`. The files share components through globals (`window`), and `health-buddy.jsx` renders `<App/>` at the end.
+- **Script order matters.** `index.html` loads `athlete-portal.jsx`, `organ-atlas.jsx`, `muscle-atlas.jsx` and `anatomy-view.jsx` first, then `health-buddy.jsx`. The files share components through globals (`window`), and `health-buddy.jsx` renders `<App/>` at the end.
 - **No build step.** Edit a file and reload. Babel compiles in the browser, so the console shows a warning about precompiling. That is expected in development.
 - **Production.** Precompile the JSX (Vite, esbuild or Babel CLI), switch to the React production builds, and serve the 3D model with long-lived caching.
 - **Roles.** Role state is read and written in `health-buddy.jsx` (search for `flo_desktop_role`). Each user type is a mode of the same shell: `personal` (Wellness), `athletic` (Coach) and `athlete` (Athlete, with an athlete id, default Kai Thompson). `applyRole()` sets the mode and the first tab.
