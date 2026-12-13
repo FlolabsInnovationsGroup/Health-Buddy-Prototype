@@ -70,6 +70,7 @@ function fits(c,pt){
   if(p.child||p.adult||p.ageMin!=null||p.ageMax!=null){if(pt.age==null)need.push('age');else{const a=pt.age;if(p.child&&a>=18)ok=false;if(p.adult&&a<18)ok=false;if(p.ageMin!=null&&a<p.ageMin)ok=false;if(p.ageMax!=null&&a>p.ageMax)ok=false;}}
   if(p.pregnant===true){if(pt.pregnant==null)need.push('pregnancy');else if(!pt.pregnant)ok=false;else if(p.trimester){if(!pt.trimester)need.push('trimester');else if(pt.trimester!==p.trimester)ok=false;}}
   if(p.pregnant===false&&pt.pregnant===true)ok=false;
+  if(p.phase&&pt.pregnant===true)return {ok:false,need:[]}; /* cycle-phase ranges do not apply in pregnancy */
   if(p.phase){if(!pt.phase)need.push('phase');else if(pt.phase!==p.phase)ok=false;}
   return {ok,need};
 }
@@ -104,7 +105,7 @@ function evaluate(rec,ctx){
   if(cands.length){
     const ch=choose(cands,pt);
     if(ch.state==='needs')return out('ne','The report gives different ranges for different groups. Add '+ch.need.map(n=>NEEDTXT[n]).join(' and ')+' to pick the right one.',{need:ch.need});
-    if(ch.state==='nomatch'){const kid=pt.age!=null&&pt.age<18;return out('ne',kid&&cands.every(c=>c.pop&&c.pop.adult)?'The report only prints an adult range. Adult ranges are not applied to a child automatically.':'None of the ranges printed on the report fits the patient details on file.');}
+    if(ch.state==='nomatch'){const kid=pt.age!=null&&pt.age<18;return out('ne',kid&&cands.every(c=>c.pop&&c.pop.adult)?'The report only prints an adult range. Adult ranges are not applied to a child automatically.':pt.pregnant===true&&!cands.some(c=>c.pop&&c.pop.pregnant===true)?'The report prints no pregnancy range for this test. Non-pregnancy ranges are not applied in pregnancy automatically.':'None of the ranges printed on the report fits the patient details on file.');}
     if(ch.state==='ambiguous')return out('ne','More than one printed range could apply. Choose the right one in the result details.');
     if(rec.rangePick!=null&&cands[rec.rangePick])range=cands[rec.rangePick];else range=ch.range;
     source=rec.rangeSource==='user'?'Entered by you from the lab report':rec.rangeSource==='report'||/^PDF|^Image/.test(rec.source||'')?'Lab report'+(rec.lab?' ('+rec.lab+')':''):'Entered by you';

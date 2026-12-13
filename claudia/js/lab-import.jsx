@@ -62,7 +62,7 @@ function parseLines(lines,B){
     const vi=ss.findIndex((c,i)=>i>0&&NUM.test(c));
     if(vi<1){
       /* continuation of the last test's reference text, or a note */
-      if(last&&since<=3&&RANGE.test(text)&&(POPW.test(text)||!/[a-zçğıöşü]{4,}/i.test(text.replace(POPW,'')))){last.rangeText+=(last.rangeText?'\n':'')+text;return;}
+      if(last&&since<=3&&RANGE.test(text)&&(POPW.test(text)||!/[a-zçğıöşü]{4,}/i.test(text.replace(POPW,'')))){last.rangeText+=(last.rangeText?'\n':'')+text;since=0;return;}
       if(/^\s*(\*|not\b|note\b|a[çc][ıi]klama|yorum|comment)/i.test(text)){if(last&&since<=3)last.refNote=(last.refNote?last.refNote+' ':'')+text;else notes.push(text);}
       return;}
     const name=ss.slice(0,vi).join(' ');const hit=ALIASES.find(([,re])=>re.test(name));
