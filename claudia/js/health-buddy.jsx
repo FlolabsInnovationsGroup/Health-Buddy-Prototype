@@ -1163,6 +1163,8 @@ function RecordsTab({mode, viewer}) {
   const labGate = (()=>{const YT=window.FloYouth;if(mode!=='athlete'||!YT||!labPk)return null;const k=YT.get(labPk.split(':')[1]);if(!k)return null;
     if(!YT.allowed(k,'labs'))return 'Lab results are off for this profile. The permission “Laboratory results and health records” can be given under Family & permissions.';
     if(YT.band(YT.ageOf(k.dob))==='child'&&viewer!=='guardian')return 'Lab results for children under 13 are shown in the parent or guardian view.';return null;})();
+  const labOn = !!(labPk&&window.LabResults);
+  const goLabs = ()=>{const el=document.getElementById('lab-results-section');if(el)el.scrollIntoView({behavior:'smooth',block:'start'});};
   return (
     <div style={{display:'flex',flexDirection:'column',gap:12}}>
       <div style={{display:'flex',justifyContent:'space-between',alignItems:'center'}}>
@@ -1197,7 +1199,7 @@ function RecordsTab({mode, viewer}) {
       )}
       <div style={{display:'grid',gridTemplateColumns:'repeat(3,1fr)',gap:12}}>
         {RC.map(cat=>(
-          <button key={cat.key} onClick={()=>setExpanded(expanded===cat.key?null:cat.key)} className="card"
+          <button key={cat.key} onClick={()=>{if(cat.key==='labs'&&labOn){goLabs();return;}setExpanded(expanded===cat.key?null:cat.key);}} className="card"
             style={{minHeight:120,padding:14,display:'flex',flexDirection:'column',gap:8,cursor:'pointer',textAlign:'left',background:expanded===cat.key?'var(--t-50)':'var(--surface)',borderColor:expanded===cat.key?'var(--t-500)':'var(--t-300)',transition:'all .14s',overflow:'hidden'}}>
             <div style={{display:'flex',alignItems:'center',gap:8}}>
               <div className="rec-icon" style={{width:32,height:32}}><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="var(--t-500)" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg></div>
@@ -1208,7 +1210,7 @@ function RecordsTab({mode, viewer}) {
             </div>
             <div style={{flex:1,display:'flex',flexDirection:'column'}}>
               {cat.items.slice(0,2).map((item,i)=>(
-                <div key={i} onClick={e=>{e.stopPropagation();setRecDetail({...item,cat:cat.label});}} style={{display:'flex',justifyContent:'space-between',gap:8,padding:'5px 0',borderTop:i>0?'1px solid var(--line)':'none',minWidth:0,cursor:'pointer'}}>
+                <div key={i} onClick={e=>{e.stopPropagation();if(cat.key==='labs'&&labOn){goLabs();return;}setRecDetail({...item,cat:cat.label});}} style={{display:'flex',justifyContent:'space-between',gap:8,padding:'5px 0',borderTop:i>0?'1px solid var(--line)':'none',minWidth:0,cursor:'pointer'}}>
                   <span style={{font:'500 11px/1.3 var(--font)',color:'var(--ink)',whiteSpace:'nowrap',overflow:'hidden',textOverflow:'ellipsis'}}>{item.title}</span>
                   <span style={{font:'700 10.5px/1.3 var(--font)',color:'var(--t-500)',flexShrink:0}}>{item.result}</span>
                 </div>
@@ -1217,6 +1219,10 @@ function RecordsTab({mode, viewer}) {
           </button>
         ))}
       </div>
+      {labOn&&<div id="lab-results-section" className="card" style={{padding:0,overflow:'hidden',scrollMarginTop:70}}>
+        <div style={{padding:'13px 16px',borderBottom:'1px solid var(--line)',background:'var(--t-50)'}}><span style={{font:'700 14px/1 var(--font)',color:'var(--ink)'}}>Lab results and reference ranges</span></div>
+        {labGate?<div style={{padding:'12px 16px',font:'400 12.5px/1.5 var(--font)',color:'var(--faint)'}}>{labGate}</div>:<LabResults.Table pk={labPk} mode={mode}/>}
+      </div>}
       {expanded && (()=>{const cat=RC.find(c=>c.key===expanded);return (
         <div className="card" style={{padding:0,overflow:'hidden'}}>
           <div style={{display:'flex',alignItems:'center',justifyContent:'space-between',padding:'13px 16px',borderBottom:'1px solid var(--line)',background:'var(--t-50)'}}>
@@ -1235,7 +1241,7 @@ function RecordsTab({mode, viewer}) {
           )) : <div style={{padding:'14px 16px',font:'400 13px/1 var(--font)',color:'var(--faint)',textAlign:'center'}}>No records to display</div>}
         </div>
       );})()}
-      {labImp&&window.LabImport&&<LabImport.Dialog pk={labPk} file={labImp} onClose={()=>{setLabImp(null);setExpanded('labs');}}/>}
+      {labImp&&window.LabImport&&<LabImport.Dialog pk={labPk} file={labImp} onClose={()=>{setLabImp(null);setTimeout(goLabs,50);}}/>}
       {recDetail && (
       <div style={{position:'fixed',inset:0,zIndex:900,background:'rgba(0,0,0,.45)',display:'flex',alignItems:'center',justifyContent:'center'}} onClick={()=>setRecDetail(null)}>
         <div style={{background:'var(--surface)',borderRadius:18,padding:24,width:400,maxWidth:'92vw',boxShadow:'0 20px 60px rgba(0,0,0,.25)',position:'relative'}} onClick={e=>e.stopPropagation()}>
