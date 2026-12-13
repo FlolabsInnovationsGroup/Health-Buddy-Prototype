@@ -190,10 +190,9 @@ for c in atlas['concepts']:
 atlas['concepts'] += [{'id': 'HF-thyroid', 'name': 'thyroid gland', 'elements': ['HF-thyroid']},
                       {'id': 'HF-parathyroid', 'name': 'parathyroid glands', 'elements': ['HF-parathyroid']},
                       {'id': 'HF-lungs', 'name': 'lungs', 'elements': ['HF-lung-left', 'HF-lung-right']}]
-organs = {}
-for p in atlas['parts']:
-    if p.get('organ'): organs.setdefault(p['organ'], []).append(p['id'])
-atlas['organs'] = organs
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from atlas_organ_fix import fix as fix_organs  # brain ventricles and deep brain parts; also rebuilds atlas['organs']
+fix_organs(atlas)
 atlas['chunks'] = chunks
 atlas['triangles'] += sum(p['indexCount'] // 3 for p in extra_parts)
 atlas['healthFlo'] = {'added': 'Thyroid gland, parathyroid glands, lung surfaces and liver from Z-Anatomy (CC BY-SA 4.0), fitted to the BodyParts3D frame.'}

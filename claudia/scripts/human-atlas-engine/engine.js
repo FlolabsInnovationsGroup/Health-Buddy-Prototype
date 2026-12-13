@@ -50,20 +50,21 @@ export async function loadAtlas(url,signal){
   return JSON.parse(new TextDecoder().decode(buf));
 }
 
-function layout(parts,aspect){ /* healthbuddy-3d explosion-layout.ts */
-  const cards=parts.map(p=>({id:p.id,width:Math.max(.035,p.bounds[1][0]-p.bounds[0][0])+.04,height:Math.max(.035,p.bounds[1][1]-p.bounds[0][1])+.04}));
+function layout(parts,aspect,groups){ /* healthbuddy-3d explosion-layout.ts; Health Flo: parts sharing a group (an organ) get one card */
+  const units=new Map();parts.forEach(p=>{const k=groups&&groups[p.id]?'g:'+groups[p.id]:p.id;const u=units.get(k);if(!u)units.set(k,{id:k,lo:p.bounds[0].slice(),hi:p.bounds[1].slice()});else for(let a=0;a<3;a++){u.lo[a]=Math.min(u.lo[a],p.bounds[0][a]);u.hi[a]=Math.max(u.hi[a],p.bounds[1][a]);}});
+  const cards=[...units.values()].map(u=>({id:u.id,width:Math.max(.035,u.hi[0]-u.lo[0])+.04,height:Math.max(.035,u.hi[1]-u.lo[1])+.04,center:[(u.lo[0]+u.hi[0])/2,(u.lo[1]+u.hi[1])/2,(u.lo[2]+u.hi[2])/2]}));
   const area=cards.reduce((n,c)=>n+c.width*c.height,0),maxWidth=Math.max(.3,...cards.map(c=>c.width));
   const targetWidth=Math.max(maxWidth,Math.sqrt(area*Math.max(.5,Math.min(1.5,aspect)))*1.18);
   cards.sort((a,b)=>b.height-a.height||a.id.localeCompare(b.id));
   const cells=new Map();let x=0,y=0,row=0,used=0;
-  for(const c of cards){if(x>0&&x+c.width>targetWidth){x=0;y+=row;row=0;}cells.set(c.id,{x:x+c.width/2,y:-y-c.height/2});x+=c.width;used=Math.max(used,x);row=Math.max(row,c.height);}
+  for(const c of cards){if(x>0&&x+c.width>targetWidth){x=0;y+=row;row=0;}cells.set(c.id,{x:x+c.width/2,y:-y-c.height/2,center:c.center});x+=c.width;used=Math.max(used,x);row=Math.max(row,c.height);}
   const height=y+row;cells.forEach(c=>{c.x-=used/2;c.y+=height/2;});
   return {cells,width:used,height};
 }
 
 export function mount(el,{atlas,base='',onSelect=()=>{},onHover=()=>{},onProgress=()=>{},onError=()=>{}}){
   let disposed=false,frame=0,dirty=true,ready=false,amount=0,lastState=null,layoutKey='',lastView='',lastReset=-1,lastFocus='',goal=null,hoverAt=0,hoverId=null;
-  let state={visible:SYSTEMS.map(s=>s.id).filter(s=>s!=='integumentary'),selected:[],isolate:false,explode:0,view:'front',rotate:false,reset:0,xray:false,tints:{}};
+  let state={visible:SYSTEMS.map(s=>s.id).filter(s=>s!=='integumentary'),selected:[],isolate:false,explode:0,view:'front',rotate:false,reset:0,xray:false,tints:{},only:null,groups:null};
   const abort=new AbortController(),parts=atlas.parts,index=new Map(parts.map((p,i)=>[p.id,i]));
   let renderer;
   try{renderer=new T.WebGLRenderer({antialias:true,alpha:false,powerPreference:'high-performance'});}catch(e){onError('nogl');return null;}
@@ -84,7 +85,7 @@ export function mount(el,{atlas,base='',onSelect=()=>{},onHover=()=>{},onProgres
   const width=T.MathUtils.ceilPowerOfTwo(parts.length),data=new Float32Array(width*4),partTexture=new T.DataTexture(data,width,1,T.RGBAFormat,T.FloatType);partTexture.needsUpdate=true;
   const tintData=new Uint8Array(width*4),tintTexture=new T.DataTexture(tintData,width,1);tintTexture.needsUpdate=true;
   const materials=[],geometries=[],pickers=[],centers=parts.map(p=>new T.Vector3().fromArray(p.bounds[0]).add(new T.Vector3().fromArray(p.bounds[1])).multiplyScalar(.5));
-  const offsets=[],bounds=parts.map(p=>new T.Box3(new T.Vector3().fromArray(p.bounds[0]),new T.Vector3().fromArray(p.bounds[1])));
+  const offsets=[],gcy=centers.map(c=>c.y),bounds=parts.map(p=>new T.Box3(new T.Vector3().fromArray(p.bounds[0]),new T.Vector3().fromArray(p.bounds[1])));
   let packW=1,packH=1;
   const ghost={value:0};
   const materialFor=(system,glass)=>{
@@ -158,18 +159,18 @@ export function mount(el,{atlas,base='',onSelect=()=>{},onHover=()=>{},onProgres
   const clock=new T.Clock(),tmpC=new T.Color();
   const animate=()=>{
     if(disposed)return;frame=requestAnimationFrame(animate);const dt=Math.min(clock.getDelta(),.05),s=state;
-    const changed=!lastState||lastState.visible!==s.visible||lastState.selected!==s.selected||lastState.isolate!==s.isolate||lastState.tints!==s.tints||lastState.xray!==s.xray;
+    const changed=!lastState||lastState.visible!==s.visible||lastState.selected!==s.selected||lastState.isolate!==s.isolate||lastState.tints!==s.tints||lastState.xray!==s.xray||lastState.only!==s.only||lastState.groups!==s.groups;
     const moving=Math.abs(amount-s.explode)>.0001;
     if(moving){amount=T.MathUtils.damp(amount,s.explode,8,dt);if(Math.abs(amount-s.explode)<.001)amount=s.explode;dirty=true;}
     if(changed||moving){
-      const visible=new Set(s.visible),selection=new Set(s.selected);
-      const shown=p=>s.isolate?selection.has(p.id):visible.has(p.system)||selection.has(p.id);
-      const vis=parts.filter(shown),nextKey=vis.length+':'+(vis[0]&&vis[0].id)+':'+(vis[vis.length-1]&&vis[vis.length-1].id)+':'+camera.aspect.toFixed(3);
-      if(nextKey!==layoutKey){const L=layout(vis,camera.aspect);packW=L.width;packH=L.height;parts.forEach((p,i)=>{const c=L.cells.get(p.id);offsets[i]=c?new T.Vector3(c.x,c.y+.88,0):centers[i].clone();});layoutKey=nextKey;}
+      const visible=new Set(s.visible),selection=new Set(s.selected),only=s.only?new Set(s.only):null,grp=s.groups||null;
+      const shown=p=>s.isolate?selection.has(p.id):(only?only.has(p.id):visible.has(p.system))||selection.has(p.id);
+      const vis=parts.filter(shown),nextKey=vis.length+':'+(vis[0]&&vis[0].id)+':'+(vis[vis.length-1]&&vis[vis.length-1].id)+':'+camera.aspect.toFixed(3)+':'+(grp?'g':'');
+      if(nextKey!==layoutKey){const L=layout(vis,camera.aspect,grp);packW=L.width;packH=L.height;parts.forEach((p,i)=>{const gk=grp&&grp[p.id],c=L.cells.get(gk?'g:'+gk:p.id),m=centers[i];offsets[i]=!c?m.clone():gk?new T.Vector3(c.x+m.x-c.center[0],c.y+.88+m.y-c.center[1],m.z-c.center[2]):new T.Vector3(c.x,c.y+.88,0);gcy[i]=c&&gk?c.center[1]:m.y;});layoutKey=nextKey;}
       parts.forEach((p,i)=>{
-        const c=centers[i],dst=offsets[i],g=SYSTEMS.findIndex(x=>x.id===p.system),ang=g/SYSTEMS.length*Math.PI*2;let dx=0,dy=0,dz=0;
-        if(amount<=.45){const t=amount/.45;dx=Math.sin(ang)*t*.48;dy=(c.y-.85)*t*.28;dz=Math.cos(ang)*t*.48;}
-        else{const t=(amount-.45)/.55;dx=T.MathUtils.lerp(Math.sin(ang)*.48,dst.x-c.x,t);dy=T.MathUtils.lerp((c.y-.85)*.28,dst.y-c.y,t);dz=T.MathUtils.lerp(Math.cos(ang)*.48,-c.z,t);}
+        const c=centers[i],dst=offsets[i],gk=grp&&grp[p.id],g=SYSTEMS.findIndex(x=>x.id===p.system),ang=gk?(gk.charCodeAt(0)*7+gk.length*13)%24/24*Math.PI*2:g/SYSTEMS.length*Math.PI*2;let dx=0,dy=0,dz=0;
+        if(amount<=.45){const t=amount/.45;dx=Math.sin(ang)*t*.48;dy=(gcy[i]-.85)*t*.28;dz=Math.cos(ang)*t*.48;}
+        else{const t=(amount-.45)/.55;dx=T.MathUtils.lerp(Math.sin(ang)*.48,dst.x-c.x,t);dy=T.MathUtils.lerp((gcy[i]-.85)*.28,dst.y-c.y,t);dz=T.MathUtils.lerp(Math.cos(ang)*.48,dst.z-c.z,t);}
         const sel=selection.has(p.id);data[i*4]=dx;data[i*4+1]=dy;data[i*4+2]=dz;data[i*4+3]=shown(p)?1:0;
         const tint=s.tints&&s.tints[p.id];
         if(sel&&!s.xray){tmpC.set(SELECT);tintData.set([tmpC.r*255,tmpC.g*255,tmpC.b*255,.75*255],i*4);}
@@ -185,7 +186,7 @@ export function mount(el,{atlas,base='',onSelect=()=>{},onHover=()=>{},onProgres
       lastState=s;dirty=true;
     }
     if(s.view!==lastView||s.reset!==lastReset){lastFocus='';fit(s.view,amount,s.reset!==lastReset&&lastReset<0);lastView=s.view;lastReset=s.reset;}
-    else if(moving&&!s.isolate&&!s.selected.length)fit(amount>.5?'front':s.view,Math.max(0,(amount-.3)/.7),true);
+    else if(moving&&!s.isolate)fit(amount>.5?'front':s.view,Math.max(0,(amount-.3)/.7),true);
     const fk=s.focus||'';if(fk!==lastFocus&&ready){lastFocus=fk;if(fk)focusBox(fk.split('|'),false);}
     if(goal){const k=1-Math.exp(-dt*9);controls.target.lerp(goal.t,k);camera.position.lerp(goal.p,k);dirty=true;if(controls.target.distanceTo(goal.t)<.0008&&camera.position.distanceTo(goal.p)<.0015)goal=null;}
     controls.enableRotate=amount<.8;controls.mouseButtons.LEFT=amount<.8?T.MOUSE.ROTATE:T.MOUSE.PAN;controls.touches.ONE=amount<.8?T.TOUCH.ROTATE:T.TOUCH.PAN;

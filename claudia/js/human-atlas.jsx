@@ -29,7 +29,7 @@ const same=(a,b)=>a.length===b.length&&a.every(x=>b.includes(x));
 const glass={background:'rgba(255,255,255,.86)',backdropFilter:'blur(10px)',WebkitBackdropFilter:'blur(10px)',border:'1px solid rgba(15,23,42,.08)',borderRadius:12,boxShadow:'0 6px 20px rgba(15,23,42,.08)'};
 const sbtn=on=>({font:'600 11.5px/1 var(--font)',padding:'7px 10px',borderRadius:9,border:'1px solid '+(on?'var(--t-500)':'var(--t-100)'),background:on?'var(--t-500)':'var(--surface)',color:on?'#fff':'var(--t-600)',cursor:'pointer',whiteSpace:'nowrap'});
 
-function Stage({atlas,visible,setVisible,selected,xray,isolate,tints,focusKey,frameIds,onPick,onHover,onConcept,onError,narrow}){
+function Stage({atlas,visible,setVisible,selected,xray,isolate,tints,focusKey,frameIds,only,groups,onPick,onHover,onConcept,onError,narrow}){
   const host=useRef(null),api=useRef(null);
   const [progress,setProgress]=useState(0),[panel,setPanel]=useState(null),[explode,setExplode]=useState(0),[view,setView]=useState('front'),[rotate,setRotate]=useState(false),[reset,setReset]=useState(0),[q,setQ]=useState('');
   const cb=useRef({});cb.current={onPick,onHover,onError};
@@ -38,7 +38,7 @@ function Stage({atlas,visible,setVisible,selected,xray,isolate,tints,focusKey,fr
     const a=E.mount(host.current,{atlas,base:BASE,onSelect:id=>cb.current.onPick(id?atlas.byId.get(id):null),onHover:id=>cb.current.onHover(id?atlas.byId.get(id):null),onProgress:setProgress,onError:m=>cb.current.onError(m)});
     if(!a)return;api.current=a;return()=>{a.dispose();api.current=null;};
   },[atlas]);
-  useEffect(()=>{api.current&&api.current.set({visible,selected,xray,isolate:isolate&&selected.length>0,explode,view,rotate,reset,tints});},[visible,selected,xray,isolate,explode,view,rotate,reset,tints]);
+  useEffect(()=>{api.current&&api.current.set({visible,selected,xray,isolate:isolate&&selected.length>0,explode,view,rotate,reset,tints,only:only||null,groups:groups||null});},[visible,selected,xray,isolate,explode,view,rotate,reset,tints,only,groups]);
   useEffect(()=>{if(!api.current)return;if(focusKey&&selected.length)api.current.focus(selected);else if(frameIds&&frameIds.length)api.current.focus(frameIds);else api.current.home();},[focusKey]);
   const counts=useMemo(()=>{const c={};atlas&&atlas.parts.forEach(p=>c[p.system]=(c[p.system]||0)+1);return c;},[atlas]);
   const results=useMemo(()=>{if(!atlas)return [];const t=q.toLowerCase().trim();if(!t)return ['heart','brain','liver','lungs','thyroid gland','stomach','kidney','pancreas','femur','biceps brachii'].map(n=>atlas.concepts.find(c=>c.name===n)).filter(Boolean);return atlas.concepts.filter(c=>c.name.toLowerCase().includes(t)).sort((x,y)=>x.name.length-y.name.length).slice(0,40);},[atlas,q]);
@@ -47,10 +47,10 @@ function Stage({atlas,visible,setVisible,selected,xray,isolate,tints,focusKey,fr
   return <div style={{position:'absolute',inset:0}}>
     <div ref={host} style={{position:'absolute',inset:0}}/>
     <div style={{position:'absolute',left:top,top,display:'flex',gap:6,zIndex:2}}>
-      <button onClick={()=>setPanel(p=>p==='sys'?null:'sys')} aria-expanded={panel==='sys'} style={{...sbtn(panel==='sys'),...(panel==='sys'?{}:glass),display:'flex',alignItems:'center',gap:6}}><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6"><path d="M8 1.8 1.8 5 8 8.2 14.2 5z"/><path d="m1.8 8 6.2 3.2L14.2 8M1.8 11 8 14.2l6.2-3.2"/></svg>Systems</button>
+      {!only&&<button onClick={()=>setPanel(p=>p==='sys'?null:'sys')} aria-expanded={panel==='sys'} style={{...sbtn(panel==='sys'),...(panel==='sys'?{}:glass),display:'flex',alignItems:'center',gap:6}}><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6"><path d="M8 1.8 1.8 5 8 8.2 14.2 5z"/><path d="m1.8 8 6.2 3.2L14.2 8M1.8 11 8 14.2l6.2-3.2"/></svg>Systems</button>}
       <button onClick={()=>setPanel(p=>p==='find'?null:'find')} aria-expanded={panel==='find'} style={{...sbtn(panel==='find'),...(panel==='find'?{}:glass),display:'flex',alignItems:'center',gap:6}}><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.7"><circle cx="7" cy="7" r="4.6"/><path d="m10.5 10.5 3.6 3.6"/></svg>Find a structure</button>
     </div>
-    {panel==='sys'&&<div style={{...glass,position:'absolute',left:top,top:top+40,zIndex:3,width:narrow?'calc(100% - 16px)':250,maxHeight:'calc(100% - 140px)',overflow:'auto',padding:10}}>
+    {panel==='sys'&&!only&&<div style={{...glass,position:'absolute',left:top,top:top+40,zIndex:3,width:narrow?'calc(100% - 16px)':250,maxHeight:'calc(100% - 140px)',overflow:'auto',padding:10}}>
       <div style={{display:'flex',gap:5,flexWrap:'wrap',marginBottom:8}}>{PRESETS.map(([l,v])=><button key={l} onClick={()=>setVisible(v)} style={sbtn(same(visible,v))}>{l}</button>)}</div>
       {SYS.filter(s=>counts[s[0]]).map(([id,name,col])=>{const on=visible.includes(id);return <label key={id} style={{display:'flex',alignItems:'center',gap:8,padding:'6px 4px',borderTop:'1px solid var(--line)',cursor:'pointer',font:'500 12.5px/1.2 var(--font)',color:on?'var(--ink)':'var(--faint)'}}>
         <span style={{width:10,height:10,borderRadius:3,background:col,opacity:on?1:.4,flex:'none'}}/><span style={{flex:1}}>{name}</span><span style={{font:'500 10.5px/1 var(--font)',color:'var(--faint)'}}>{counts[id]}</span>
