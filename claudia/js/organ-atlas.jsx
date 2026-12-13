@@ -162,8 +162,8 @@ function builtInLabs(mode){
 }
 const FloLabs={
   forProfile(pk,mode){if(!pk)return [];const user=(lsLabs()[pk]||[]).map(r=>({...r,builtin:false,source:'Added by you'}));return [...builtInLabs(mode),...user];},
-  add(pk,r){const all=lsLabs();all[pk]=[...(all[pk]||[]),{...r,id:'u'+Date.now()}];try{localStorage.setItem(LKEY,JSON.stringify(all));}catch(e){}},
-  remove(pk,id){const all=lsLabs();all[pk]=(all[pk]||[]).filter(r=>r.id!==id);try{localStorage.setItem(LKEY,JSON.stringify(all));}catch(e){}},
+  add(pk,r){const all=lsLabs();all[pk]=[...(all[pk]||[]),{...r,id:'u'+Date.now()}];try{localStorage.setItem(LKEY,JSON.stringify(all));}catch(e){}window.dispatchEvent(new Event('flo-labs-change'));},
+  remove(pk,id){const all=lsLabs();all[pk]=(all[pk]||[]).filter(r=>r.id!==id);try{localStorage.setItem(LKEY,JSON.stringify(all));}catch(e){}window.dispatchEvent(new Event('flo-labs-change'));},
   userResults(pk){return (lsLabs()[pk]||[]);},
   biomarkers:B,
 };
@@ -173,6 +173,31 @@ function status(r){
   if(r.value!=null&&(r.low!=null||r.high!=null)){if(r.low!=null&&r.value<r.low)return ['Below lab range','#b45309','#fef3c7'];if(r.high!=null&&r.value>r.high)return ['Above lab range','#b91c1c','#fee2e2'];return ['Within lab range','#065f46','#d1fae5'];}
   if(r.reported==='in'&&/normal|within/i.test(r.text||''))return ['Reported normal','#065f46','#d1fae5'];
   return ['Range not on file','#475569','#f1f5f9'];
+}
+/* Lab map: one state per organ from the latest saved result of each linked biomarker.
+   out = a latest result is outside the lab range the user entered; in = every latest result is within range or reported normal;
+   unknown = results exist but no range is on file; none = no saved result. Never uses invented ranges. */
+const LABCOL={out:'#e11d48',in:'#10b981',unknown:'#94a3b8'};
+const LABTXT={out:'Linked result outside range',in:'Within range',unknown:'Range not on file',none:'No lab result'};
+function organLabState(organId,mode,athId){
+  const o=O[organId],pk=profileKey(mode,athId);if(!o||!pk)return null;
+  if(!(o.labs||[]).length)return {state:'none',results:[],linked:0};
+  const all=sortRes(FloLabs.forProfile(pk,mode)),res=[];
+  o.labs.forEach(k=>{const r=all.find(x=>x.key===k);if(r)res.push({key:k,name:(B[k]||{}).name||k,r,st:status(r)[0]});});
+  const out=res.filter(x=>/Above|Below/.test(x.st)),ok=res.filter(x=>/Within|normal/i.test(x.st));
+  return {state:!res.length?'none':out.length?'out':ok.length===res.length?'in':'unknown',results:res,out,linked:o.labs.length};
+}
+function LabMapSummary({mode,athId,onOrgan}){
+  const [,setT]=useState(0);useEffect(()=>{const f=()=>setT(t=>t+1);window.addEventListener('flo-labs-change',f);return()=>window.removeEventListener('flo-labs-change',f);},[]);
+  if(!profileKey(mode,athId))return null;
+  const st=Object.keys(O).map(id=>[id,organLabState(id,mode,athId)]).filter(([,x])=>x);
+  const n=k=>st.filter(([,x])=>x.state===k).length,outs=st.filter(([,x])=>x.state==='out');
+  return <div style={{background:'var(--bg)',borderRadius:12,padding:'10px 12px',marginBottom:12}}>
+    <div style={{...lbl,marginBottom:8}}>Your lab map</div>
+    <div style={{display:'flex',flexWrap:'wrap',gap:'6px 14px',font:'500 12px/1.3 var(--font)',color:'var(--ink)'}}>{[['out',n('out')],['in',n('in')],['unknown',n('unknown')]].map(([k,c])=><span key={k} style={{display:'flex',alignItems:'center',gap:6}}><span style={{width:9,height:9,borderRadius:99,background:LABCOL[k]}}/>{c} {c===1?'organ':'organs'}: {LABTXT[k].toLowerCase()}</span>)}<span style={{display:'flex',alignItems:'center',gap:6,color:'var(--faint)'}}><span style={{width:9,height:9,borderRadius:99,border:'1.5px solid var(--line)'}}/>{n('none')} with no result yet</span></div>
+    {outs.length>0&&<div style={{marginTop:8,font:'400 12px/1.5 var(--font)',color:'var(--ink)'}}>{outs.map(([id,x])=><div key={id}><button onClick={()=>onOrgan(id)} style={{background:'none',border:'none',padding:0,font:'600 12px/1.5 var(--font)',color:LABCOL.out,cursor:'pointer'}}>{O[id].name}</button>: {x.out.map(y=>y.name+' '+fmtVal(y.r)+' ('+y.st.toLowerCase()+')').join(', ')}</div>)}</div>}
+    <div style={{marginTop:8,font:'400 10.5px/1.4 var(--font)',color:'var(--faint)'}}>Colours use only results you saved and the lab range you entered. A colour is not a diagnosis; talk to a clinician about results.</div>
+  </div>;
 }
 const fmtDate=r=>r.dateSort?new Date(r.dateSort+'T00:00').toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric'}):r.date||'Date not recorded';
 const fmtVal=r=>r.value!=null?(r.value+(r.unit?' '+r.unit:'')):(r.text||'');
@@ -294,7 +319,8 @@ function OrganPanel({organId,mode,athId,onOrgan,onReset,onNav,inModel}){
   if(!organId){
     return <div>
       <div style={{font:'400 12.5px/1.5 var(--font)',color:'var(--faint)',marginBottom:12}}>Tap an organ on the body, or pick one below, to see what it does, the hormones involved and your related lab results.</div>
-      {ORDER.map(([g,ids])=><div key={g} style={{marginBottom:12}}><div style={{...lbl,marginBottom:6}}>{g}</div><div style={{display:'flex',flexWrap:'wrap',gap:6}}>{ids.map(id=><button key={id} onClick={()=>onOrgan(id)} style={chip(false)}>{O[id].name}{O[id].notInModel?' *':''}</button>)}</div></div>)}
+      <LabMapSummary mode={mode} athId={athId} onOrgan={onOrgan}/>
+      {ORDER.map(([g,ids])=><div key={g} style={{marginBottom:12}}><div style={{...lbl,marginBottom:6}}>{g}</div><div style={{display:'flex',flexWrap:'wrap',gap:6}}>{ids.map(id=>{const ls=organLabState(id,mode,athId);return <button key={id} onClick={()=>onOrgan(id)} title={ls?LABTXT[ls.state]:undefined} style={{...chip(false),display:'inline-flex',alignItems:'center',gap:6}}>{ls&&<span aria-hidden="true" style={{width:8,height:8,borderRadius:99,flex:'none',background:LABCOL[ls.state]||'transparent',border:ls.state==='none'?'1.5px solid var(--t-100)':'none'}}/>}{O[id].name}{O[id].notInModel?' *':''}</button>;})}</div></div>)}
       <div style={{font:'400 10.5px/1.4 var(--font)',color:'var(--faint)'}}>* Not shown in the 3D model, which is based on a male reference body.</div>
     </div>;
   }
@@ -328,5 +354,5 @@ function OrganPanel({organId,mode,athId,onOrgan,onReset,onNav,inModel}){
 }
 
 const OrganAtlas={organs:O,hormones:H,biomarkers:B,order:ORDER};
-Object.assign(window,{OrganAtlas,FloLabs,OrganPanel,FloLabsUtil:{fmtDate,fmtVal,status,rng}});
+Object.assign(window,{OrganAtlas,FloLabs,OrganPanel,FloLabsUtil:{fmtDate,fmtVal,status,rng,organLabState,LABCOL,LABTXT}});
 })();

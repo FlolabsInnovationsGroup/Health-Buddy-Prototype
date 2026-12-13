@@ -136,7 +136,7 @@ export function mount(el,{atlas,base='',onSelect=()=>{},onHover=()=>{},onProgres
     const dir=camera.position.clone().sub(controls.target);dir.y=Math.max(-.3*dir.length(),Math.min(.35*dir.length(),dir.y));dir.normalize();
     tween(c,c.clone().addScaledVector(dir,d),instant);
   };
-  const resize=()=>{layoutKey='';lastState=null;const w=el.clientWidth||600,h=el.clientHeight||500;renderer.setPixelRatio(Math.min(devicePixelRatio||1,w<768?1.5:2));camera.aspect=w/h;camera.updateProjectionMatrix();renderer.setSize(w,h,false);if(!state.selected.length||!lastFocus)fit(state.view,amount,true);dirty=true;};
+  const resize=()=>{layoutKey='';lastState=null;const w=el.clientWidth||600,h=el.clientHeight||500;renderer.setPixelRatio(Math.min(devicePixelRatio||1,w<768?1.5:2));camera.aspect=w/h;camera.updateProjectionMatrix();renderer.setSize(w,h,false);if(!state.focus)fit(state.view,amount,true);else lastFocus="";dirty=true;};
   const observer=new ResizeObserver(resize);observer.observe(el);
 
   const raycaster=new T.Raycaster(),pointer=new T.Vector2(),worldBox=new T.Box3(),hit=new T.Vector3();
