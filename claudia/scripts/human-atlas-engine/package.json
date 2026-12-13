@@ -1,0 +1,8 @@
+{
+  "name": "health-flo-human-atlas-engine",
+  "private": true,
+  "description": "Builds vendor/human-atlas-engine.js: the Human Atlas 3D viewer (ported from healthbuddy-3d, MIT) as one browser script.",
+  "scripts": { "build": "esbuild engine.js --bundle --minify --format=iife --global-name=HumanAtlasEngine --target=es2019 --legal-comments=eof --banner:js=\"/* Human Atlas engine for Health Flo. Viewer code adapted from healthbuddy-3d (MIT, (c) 2026 ashemag). three.js (MIT). Built from scripts/human-atlas-engine. */var __hfPrevThree=typeof window!=='undefined'?window.__THREE__:undefined;if(__hfPrevThree)delete window.__THREE__;\" --footer:js=\"if(__hfPrevThree)window.__THREE__=__hfPrevThree;\" --outfile=../../vendor/human-atlas-engine.js" },
+  "dependencies": { "three": "0.159.0" },
+  "devDependencies": { "esbuild": "0.28.2" }
+}

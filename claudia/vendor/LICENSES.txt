@@ -5,3 +5,5 @@ Third-party libraries (unmodified, from npm) and assets
 - Inter (assets/fonts, variable woff2): SIL Open Font License 1.1, The Inter Project Authors
 - 3D muscle model: CC BY-SA 4.0, see assets/models/MODEL-LICENSE.md
 Full licence texts for the npm packages are in vendor/licenses/.
+
+human-atlas-engine.js: Health Flo build of the healthbuddy-3d viewer (MIT, (c) 2026 ashemag) with three.js 0.159.0 (MIT, (c) 2010-2023 three.js authors). Source: scripts/human-atlas-engine/. Model data: see assets/models/atlas/ATTRIBUTION.md.
