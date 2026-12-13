@@ -161,14 +161,16 @@ function builtInLabs(mode){
   return out;
 }
 const FloLabs={
-  forProfile(pk,mode){if(!pk)return [];const user=(lsLabs()[pk]||[]).map(r=>({...r,builtin:false,source:r.source||'Added by you'}));return [...builtInLabs(mode),...user];},
-  add(pk,r){const all=lsLabs();all[pk]=[...(all[pk]||[]),{...r,id:'u'+Date.now()}];try{localStorage.setItem(LKEY,JSON.stringify(all));}catch(e){}window.dispatchEvent(new Event('flo-labs-change'));},
+  forProfile(pk,mode){if(!pk)return [];const user=(lsLabs()[pk]||[]).map(r=>({...r,pk,builtin:false,source:r.source||'Added by you'}));return [...builtInLabs(mode).map(r=>({...r,pk})),...user];},
+  update(pk,id,patch){const all=lsLabs();all[pk]=(all[pk]||[]).map(r=>r.id===id?{...r,...patch}:r);try{localStorage.setItem(LKEY,JSON.stringify(all));}catch(e){}window.dispatchEvent(new Event('flo-labs-change'));},
+  add(pk,r){const all=lsLabs();all[pk]=[...(all[pk]||[]),{...r,id:'u'+Date.now()+Math.random().toString(36).slice(2,6)}];try{localStorage.setItem(LKEY,JSON.stringify(all));}catch(e){}window.dispatchEvent(new Event('flo-labs-change'));},
   remove(pk,id){const all=lsLabs();all[pk]=(all[pk]||[]).filter(r=>r.id!==id);try{localStorage.setItem(LKEY,JSON.stringify(all));}catch(e){}window.dispatchEvent(new Event('flo-labs-change'));},
   userResults(pk){return (lsLabs()[pk]||[]);},
   biomarkers:B,
 };
 const sortRes=l=>l.slice().sort((a,b)=>(b.dateSort||'').localeCompare(a.dateSort||''));
 function status(r){
+  if(window.LabRef){const e=LabRef.evaluate(r,LabRef.getCtx(r.pk));return [e.label,e.color,e.bg,e];}
   if(r.value!=null&&r.low!=null&&r.high!=null){if(r.value<r.low)return ['Below lab range','#b45309','#fef3c7'];if(r.value>r.high)return ['Above lab range','#b91c1c','#fee2e2'];return ['Within lab range','#065f46','#d1fae5'];}
   if(r.value!=null&&(r.low!=null||r.high!=null)){if(r.low!=null&&r.value<r.low)return ['Below lab range','#b45309','#fef3c7'];if(r.high!=null&&r.value>r.high)return ['Above lab range','#b91c1c','#fee2e2'];return ['Within lab range','#065f46','#d1fae5'];}
   if(r.reported==='in'&&/normal|within/i.test(r.text||''))return ['Reported normal','#065f46','#d1fae5'];
@@ -178,7 +180,7 @@ function status(r){
    out = a latest result is outside the lab range the user entered; in = every latest result is within range or reported normal;
    unknown = results exist but no range is on file; none = no saved result. Never uses invented ranges. */
 const LABCOL={out:'#e11d48',in:'#10b981',unknown:'#94a3b8'};
-const LABTXT={out:'Linked result outside range',in:'Within range',unknown:'Range not on file',none:'No lab result'};
+const LABTXT={out:'Linked result outside range',in:'Within range',unknown:'Not evaluated',none:'No lab result'};
 function organLabState(organId,mode,athId){
   const o=O[organId],pk=profileKey(mode,athId);if(!o||!pk)return null;
   if(!(o.labs||[]).length)return {state:'none',results:[],linked:0};
@@ -197,11 +199,12 @@ function LabMapSummary({mode,athId,onOrgan}){
     <div style={{display:'flex',flexWrap:'wrap',gap:'6px 14px',font:'500 12px/1.3 var(--font)',color:'var(--ink)'}}>{[['out',n('out')],['in',n('in')],['unknown',n('unknown')]].map(([k,c])=><span key={k} style={{display:'flex',alignItems:'center',gap:6}}><span style={{width:9,height:9,borderRadius:99,background:LABCOL[k]}}/>{c} {c===1?'organ':'organs'}: {LABTXT[k].toLowerCase()}</span>)}<span style={{display:'flex',alignItems:'center',gap:6,color:'var(--faint)'}}><span style={{width:9,height:9,borderRadius:99,border:'1.5px solid var(--line)'}}/>{n('none')} with no result yet</span></div>
     {outs.length>0&&<div style={{marginTop:8,font:'400 12px/1.5 var(--font)',color:'var(--ink)'}}>{outs.map(([id,x])=><div key={id}><button onClick={()=>onOrgan(id)} style={{background:'none',border:'none',padding:0,font:'600 12px/1.5 var(--font)',color:LABCOL.out,cursor:'pointer'}}>{O[id].name}</button>: {x.out.map(y=>y.name+' '+fmtVal(y.r)+' ('+y.st.toLowerCase()+')').join(', ')}</div>)}</div>}
     {window.LabImport&&<div style={{marginTop:10}}><LabImport.Button pk={profileKey(mode,athId)}/></div>}
-    <div style={{marginTop:8,font:'400 10.5px/1.4 var(--font)',color:'var(--faint)'}}>Colours use only results you saved and the lab range you entered. A colour is not a diagnosis; talk to a clinician about results.</div>
+    <div style={{marginTop:8,font:'400 10.5px/1.4 var(--font)',color:'var(--faint)'}}>Colours use only results you saved, compared with the reference range printed on your lab report. Grey means a result could not be evaluated. A colour is not a diagnosis; talk to a clinician about results.</div>
   </div>;
 }
 const fmtDate=r=>r.dateSort?new Date(r.dateSort+'T00:00').toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric'}):r.date||'Date not recorded';
-const fmtVal=r=>r.value!=null?(r.value+(r.unit?' '+r.unit:'')):(r.text||'');
+const shownVal=r=>r.raw&&/^\s*[<>≤≥]/.test(r.raw)?r.raw.replace(',','.').trim():r.value;
+const fmtVal=r=>r.value!=null?(shownVal(r)+(r.unit?' '+r.unit:'')):(r.text||'');
 const rng=r=>r.low!=null||r.high!=null?((r.low!=null?r.low:'')+(r.low!=null&&r.high!=null?' – ':r.low!=null?' or more':'up to ')+(r.high!=null?r.high:'')+(r.unit?' '+r.unit:'')):'Not provided';
 
 /* ── UI ── */
@@ -310,9 +313,9 @@ function LabSection({organ,organId,mode,athId,onOrgan,onNav}){
           {cell('Lab range',rng(l))}{cell('Test date',fmtDate(l))}{cell('Previous',p?fmtVal(p)+' · '+fmtDate(p):'None on file')}
         </div>:<div style={{font:'400 12px/1.4 var(--font)',color:'var(--faint)',marginTop:4}}>No lab result available</div>}
       </div>;})}</div>
-    {openK&&<BiomarkerDetail k={openK} organId={organId} results={all} onOrgan={onOrgan} onClose={()=>setOpenK(null)} pk={pk} onChange={()=>setTick(t=>t+1)}/>}
+    {openK&&(window.LabResults?<div style={{marginTop:8}}><LabResults.Detail k={openK} organId={organId} results={all} onOrgan={onOrgan} onClose={()=>setOpenK(null)}/></div>:<BiomarkerDetail k={openK} organId={organId} results={all} onOrgan={onOrgan} onClose={()=>setOpenK(null)} pk={pk} onChange={()=>setTick(t=>t+1)}/>)}
     {adding?<AddResult pk={pk} keys={keys} init={openK&&keys.includes(openK)?openK:null} onDone={()=>{setAdding(false);setTick(t=>t+1);}}/>:
-      <div style={{display:'flex',gap:8,flexWrap:'wrap',marginTop:10}}><button onClick={()=>setAdding(true)} style={btn}>+ Add a result</button>{window.LabImport&&<LabImport.Button pk={pk} label="Import PDF"/>}{onNav&&<button onClick={()=>onNav('records')} style={ghost}>Open Health Records</button>}</div>}
+      <div style={{display:'flex',gap:8,flexWrap:'wrap',marginTop:10}}><button onClick={()=>setAdding(true)} style={btn}>+ Add a result</button>{window.LabImport&&<LabImport.Button pk={pk} label="Import report"/>}{onNav&&<button onClick={()=>onNav('records')} style={ghost}>Open Health Records</button>}</div>}
     <div style={{font:'400 11px/1.45 var(--font)',color:'var(--faint)',marginTop:10}}>Status compares a result only with the reference range your lab provided. A single result is not a diagnosis; lab results need clinical context and a professional’s interpretation.</div>
   </div>;
 }

@@ -1157,6 +1157,8 @@ function RecordsTab({mode}) {
   const [uploadOpen, setUploadOpen] = useState(false);
   const [upCat, setUpCat] = useState(RC[0].key);
   const [upFile, setUpFile] = useState(null);
+  const [upObj, setUpObj] = useState(null),[labImp,setLabImp]=useState(null);
+  const labPk = mode==='athlete'?'athlete:'+(()=>{try{return +(localStorage.getItem('flo_desktop_athlete')||4);}catch(e){return 4;}})():mode==='personal'?'wellness':null;
   const [recDetail, setRecDetail] = useState(null);
   return (
     <div style={{display:'flex',flexDirection:'column',gap:12}}>
@@ -1176,15 +1178,16 @@ function RecordsTab({mode}) {
             <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="var(--t-500)" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
             <span style={{font:'600 12.5px/1 var(--font)',color:'var(--t-600)'}}>{upFile?upFile:'Choose a file or drag it here'}</span>
             <span style={{font:'400 10.5px/1 var(--font)',color:'var(--faint)'}}>PDF, JPG, PNG · max 20 MB</span>
-            <input type="file" accept=".pdf,.jpg,.jpeg,.png" style={{display:'none'}} onChange={e=>setUpFile(e.target.files[0]?e.target.files[0].name:null)}/>
+            <input type="file" accept=".pdf,.jpg,.jpeg,.png" style={{display:'none'}} onChange={e=>{setUpFile(e.target.files[0]?e.target.files[0].name:null);setUpObj(e.target.files[0]||null);}}/>
           </label>
           <div style={{font:'600 12px/1 var(--font)',color:'var(--ink)',marginBottom:6}}>Category</div>
           <select value={upCat} onChange={e=>setUpCat(e.target.value)} style={{width:'100%',border:'1.5px solid var(--line)',borderRadius:10,padding:'10px 12px',font:'500 13px/1 var(--font)',color:'var(--ink)',background:'var(--bg)',outline:'none',marginBottom:16}}>
             {RC.map(c=><option key={c.key} value={c.key}>{c.label}</option>)}
           </select>
+          {upCat==='labs'&&labPk&&window.LabImport&&<div style={{font:'400 11.5px/1.45 var(--font)',color:'var(--faint)',margin:'-8px 0 14px'}}>Health Flo reads the results and the lab’s reference ranges from the file on this device, then shows them to you to check before saving.</div>}
           <div style={{display:'flex',gap:8}}>
             <button className="btn btn-outline" style={{flex:1}} onClick={()=>setUploadOpen(false)}>Cancel</button>
-            <button className="btn btn-teal" style={{flex:1,opacity:upFile?1:.5}} disabled={!upFile} onClick={()=>setUploadOpen(false)}>Upload</button>
+            <button className="btn btn-teal" style={{flex:1,opacity:upFile?1:.5}} disabled={!upFile} onClick={()=>{setUploadOpen(false);if(upCat==='labs'&&upObj&&labPk&&window.LabImport)setLabImp(upObj);}}>{upCat==='labs'&&labPk&&window.LabImport?'Read results':'Upload'}</button>
           </div>
         </div>
       </div>
@@ -1217,7 +1220,7 @@ function RecordsTab({mode}) {
             <span style={{font:'700 14px/1 var(--font)',color:'var(--ink)'}}>{cat.label}</span>
             <button onClick={()=>setExpanded(null)} style={{background:'none',border:'none',cursor:'pointer',font:'500 15px/1 var(--font)',color:'var(--faint)'}}>✕</button>
           </div>
-          {cat.items.length>0 ? cat.items.map((item,i)=>(
+          {cat.key==='labs'&&labPk&&window.LabResults ? <LabResults.Table pk={labPk} mode={mode}/> : cat.items.length>0 ? cat.items.map((item,i)=>(
             <div key={i} style={{padding:'11px 16px',borderTop:i>0?'1px solid var(--line)':'none'}}>
               <div style={{display:'flex',justifyContent:'space-between',marginBottom:3}}>
                 <span style={{font:'600 13px/1 var(--font)',color:'var(--ink)'}}>{item.title}</span>
@@ -1229,6 +1232,7 @@ function RecordsTab({mode}) {
           )) : <div style={{padding:'14px 16px',font:'400 13px/1 var(--font)',color:'var(--faint)',textAlign:'center'}}>No records to display</div>}
         </div>
       );})()}
+      {labImp&&window.LabImport&&<LabImport.Dialog pk={labPk} file={labImp} onClose={()=>{setLabImp(null);setExpanded('labs');}}/>}
       {recDetail && (
       <div style={{position:'fixed',inset:0,zIndex:900,background:'rgba(0,0,0,.45)',display:'flex',alignItems:'center',justifyContent:'center'}} onClick={()=>setRecDetail(null)}>
         <div style={{background:'var(--surface)',borderRadius:18,padding:24,width:400,maxWidth:'92vw',boxShadow:'0 20px 60px rgba(0,0,0,.25)',position:'relative'}} onClick={e=>e.stopPropagation()}>
