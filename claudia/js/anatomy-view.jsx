@@ -105,10 +105,10 @@ function buildBody(THREE,scene){
 }
 function areasOn(id,d){const e=FloStore.entries(id).find(x=>x.date===d);if(!e)return {e:null,areas:[]};const areas=(e.areas&&e.areas.length?e.areas:e.area?[{area:e.area,sev:e.areaSore||3}]:[]).filter(x=>x.area);return {e,areas};}
 const OA=window.OrganAtlas||{organs:{}};
-function AnatomyView({mode,athletes,ath,onNav}){
+function AnatomyView({mode,athletes,ath,onNav,pickId,onBack}){
   useStore();
   const isCoach=mode==='athletic',isSelf=mode==='personal';
-  const [selId,setSelId]=useState(()=>{if(!isCoach)return ath.id;const f=athletes.find(a=>latestAreas(a.id));return (f||athletes[0]).id;});
+  const [selId,setSelId]=useState(()=>{if(!isCoach)return ath.id;if(pickId!=null)return pickId;const f=athletes.find(a=>latestAreas(a.id));return (f||athletes[0]).id;});
   const subj=isCoach?(athletes.find(a=>a.id===selId)||athletes[0]):ath;
   const T0=offD0();
   const [mineAll,setMineAll]=useState(()=>{try{const o=JSON.parse(localStorage.getItem('flo_anat_me'))||{};return Object.keys(o).some(k=>/^\d{4}-/.test(k))?o:(Object.keys(o).length?{[T0]:o}:{});}catch(e){return {};}});
@@ -279,7 +279,7 @@ function AnatomyView({mode,athletes,ath,onNav}){
   return <div style={{display:'flex',flexDirection:'column',gap:14,maxWidth:1320,width:'100%',margin:'0 auto'}}>
     <div style={{display:'grid',gridTemplateColumns:'minmax(0,1.5fr) minmax(0,1fr)',gap:14,alignItems:showOrgan||view3d==='atlas'?'start':'stretch'}} className={'ap-split'+(showOrgan||view3d==='atlas'?' ap-organ-mode':'')}>
       <div className="card ap-3d" style={{padding:0,display:'flex',flexDirection:'column',minHeight:560}}>
-        <div className="card-hdr" style={{padding:'14px 16px 0',marginBottom:0,flexWrap:'wrap',rowGap:8,gap:8}}><span className="card-title">Anatomy View</span><div style={{display:'flex',gap:8,flexWrap:'wrap'}}>{HA&&<div role="group" aria-label="3D model" style={{display:'flex',flex:'none',border:'1px solid var(--t-100)',borderRadius:10,overflow:'hidden'}}>{[['atlas','Human Atlas'],['simple','Simple view']].map(([k,l])=>{const on=k==='atlas'?view3d==='atlas':view3d!=='atlas';return <button key={k} aria-pressed={on} disabled={k==='atlas'&&!HA.supported()} onClick={()=>{if(k==='atlas')setView3d('atlas');else if(view3d==='atlas')setView3d(rtab==='organ'?'organs':'muscles');setHover(null);}} style={{...apb,borderRadius:0,padding:'7px 12px',background:on?'var(--t-500)':'var(--t-50)',color:on?'#fff':'var(--t-600)'}}>{l}</button>;})}</div>}{view3d!=='atlas'&&<>{gstate==='fail'&&<div style={{display:'flex',flex:'none',border:'1px solid var(--t-100)',borderRadius:10,overflow:'hidden'}}>{[['muscle','Muscles'],['bone','Skeleton'],['both','Both']].map(([k,l])=><button key={k} onClick={()=>setLayer(k)} style={{...apb,borderRadius:0,padding:'7px 11px',background:layer===k?'var(--t-500)':'var(--t-50)',color:layer===k?'#fff':'var(--t-600)'}}>{l}</button>)}</div>}{(gstate==='ok'||gstate==='nogl')&&OA.organs&&<div role="group" aria-label="Body layer" style={{display:'flex',flex:'none',border:'1px solid var(--t-100)',borderRadius:10,overflow:'hidden'}}>{[['muscles','Muscles'],['organs','Organs']].map(([k,l])=><button key={k} aria-pressed={view3d===k} onClick={()=>{setView3d(k);setHover(null);}} style={{...apb,borderRadius:0,padding:'7px 12px',background:view3d===k?'var(--t-500)':'var(--t-50)',color:view3d===k?'#fff':'var(--t-600)'}}>{l}</button>)}</div>}<div style={{display:'flex',gap:6,flex:'none'}}>{['front','back'].map(s=><button key={s} onClick={()=>S.current.view&&S.current.view(s)} style={{...apb,padding:'7px 12px',background:'var(--t-50)',color:'var(--t-600)',border:'1px solid var(--t-100)',textTransform:'capitalize'}}>{s}</button>)}{view3d==='organs'&&<button onClick={()=>S.current.full&&S.current.full()} style={{...apb,padding:'7px 12px',background:'var(--t-50)',color:'var(--t-600)',border:'1px solid var(--t-100)'}}>Full body</button>}</div></>}</div></div>
+        <div className="card-hdr" style={{padding:'14px 16px 0',marginBottom:0,flexWrap:'wrap',rowGap:8,gap:8}}>{isCoach&&onBack?<span style={{display:'flex',alignItems:'center',gap:8,minWidth:0}}><button onClick={onBack} aria-label="All athletes" title="All athletes" style={{width:30,height:30,flex:'none',borderRadius:8,border:'1px solid var(--t-100)',background:'var(--t-50)',color:'var(--t-600)',cursor:'pointer',font:'700 15px/1 var(--font)'}}>←</button><span className="card-title" style={{whiteSpace:'nowrap',overflow:'hidden',textOverflow:'ellipsis'}}>{subj.name}</span></span>:<span className="card-title">Anatomy View</span>}<div style={{display:'flex',gap:8,flexWrap:'wrap'}}>{HA&&<div role="group" aria-label="3D model" style={{display:'flex',flex:'none',border:'1px solid var(--t-100)',borderRadius:10,overflow:'hidden'}}>{[['atlas','Human Atlas'],['simple','Simple view']].map(([k,l])=>{const on=k==='atlas'?view3d==='atlas':view3d!=='atlas';return <button key={k} aria-pressed={on} disabled={k==='atlas'&&!HA.supported()} onClick={()=>{if(k==='atlas')setView3d('atlas');else if(view3d==='atlas')setView3d(rtab==='organ'?'organs':'muscles');setHover(null);}} style={{...apb,borderRadius:0,padding:'7px 12px',background:on?'var(--t-500)':'var(--t-50)',color:on?'#fff':'var(--t-600)'}}>{l}</button>;})}</div>}{view3d!=='atlas'&&<>{gstate==='fail'&&<div style={{display:'flex',flex:'none',border:'1px solid var(--t-100)',borderRadius:10,overflow:'hidden'}}>{[['muscle','Muscles'],['bone','Skeleton'],['both','Both']].map(([k,l])=><button key={k} onClick={()=>setLayer(k)} style={{...apb,borderRadius:0,padding:'7px 11px',background:layer===k?'var(--t-500)':'var(--t-50)',color:layer===k?'#fff':'var(--t-600)'}}>{l}</button>)}</div>}{(gstate==='ok'||gstate==='nogl')&&OA.organs&&<div role="group" aria-label="Body layer" style={{display:'flex',flex:'none',border:'1px solid var(--t-100)',borderRadius:10,overflow:'hidden'}}>{[['muscles','Muscles'],['organs','Organs']].map(([k,l])=><button key={k} aria-pressed={view3d===k} onClick={()=>{setView3d(k);setHover(null);}} style={{...apb,borderRadius:0,padding:'7px 12px',background:view3d===k?'var(--t-500)':'var(--t-50)',color:view3d===k?'#fff':'var(--t-600)'}}>{l}</button>)}</div>}<div style={{display:'flex',gap:6,flex:'none'}}>{['front','back'].map(s=><button key={s} onClick={()=>S.current.view&&S.current.view(s)} style={{...apb,padding:'7px 12px',background:'var(--t-50)',color:'var(--t-600)',border:'1px solid var(--t-100)',textTransform:'capitalize'}}>{s}</button>)}{view3d==='organs'&&<button onClick={()=>S.current.full&&S.current.full()} style={{...apb,padding:'7px 12px',background:'var(--t-50)',color:'var(--t-600)',border:'1px solid var(--t-100)'}}>Full body</button>}</div></>}</div></div>
         {view3d==='atlas'?<div style={{flex:1,minHeight:narrow?'62vh':520,position:'relative',overflow:'hidden',margin:'12px 0 10px'}}>
           {atlas&&window.HumanAtlasEngine?<HA.Stage atlas={atlas} visible={aVis} setVisible={setAVis} selected={aSel} xray={aXray} isolate={aIso} tints={aTintsAll} focusKey={aFocus} frameIds={aFrame} only={aOnly} groups={aGroups} onPick={pickPart} onHover={setAHover} onConcept={pickConcept} onError={m=>{console.warn(m);if(m==='nogl')setGstate('nogl');setAstate('fail');setView3d('muscles');}} narrow={narrow}/>
           :<div style={{position:'absolute',inset:0,display:'flex',alignItems:'center',justifyContent:'center',font:'500 13px/1.4 var(--font)',color:'var(--faint)',background:'#f2f3f3'}}>Loading Human Atlas…</div>}
@@ -292,11 +292,11 @@ function AnatomyView({mode,athletes,ath,onNav}){
         </div>
       </div>
       {showOrgan?<div ref={panelRef} className="card" style={{display:'flex',flexDirection:'column',position:'relative',scrollMarginTop:12}}>
-        {tabs}<div className="card-hdr"><span className="card-title">Organ explorer</span></div>
+        {isCoach&&<AthleteStrip a={subj} onBack={onBack}/>}{tabs}<div className="card-hdr"><span className="card-title">Organ explorer</span></div>
         {window.OrganPanel?<OrganPanel organId={organ} mode={mode} athId={ath&&ath.id} inModel={!!organ&&!(OA.organs[organ]||{}).notInModel} onOrgan={view3d==='atlas'?chooseOrgan:setOrgan} onReset={()=>{setOrgan(null);if(view3d==='atlas'&&aPart&&aPart.organ)aClear();}} onNav={onNav}/>:<div style={{color:'var(--faint)'}}>Organ details are unavailable.</div>}
       </div>:
       <div ref={panelRef} className="card" style={{display:'flex',flexDirection:'column',position:'relative',scrollMarginTop:12}}>
-        {tabs}<div className="card-hdr"><span className="card-title">{isSelf?'My sore areas':'Reported areas'}</span><div>
+        {isCoach&&<AthleteStrip a={subj} onBack={onBack}/>}{tabs}<div className="card-hdr"><span className="card-title">{isSelf?'My sore areas':'Reported areas'}</span><div>
           <button onClick={()=>setCalOpen(o=>!o)} style={{display:'flex',alignItems:'center',gap:6,background:'var(--t-50)',border:'1px solid var(--t-100)',borderRadius:8,padding:'6px 10px',font:'600 11.5px/1 var(--font)',color:'var(--t-600)',cursor:'pointer',whiteSpace:'nowrap'}}><svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5"><rect x="2" y="3" width="12" height="11" rx="2"/><path d="M2 6.5h12M5.5 1.5v3M10.5 1.5v3"/></svg>{when} ▾</button>
           {calOpen&&<><div onClick={()=>setCalOpen(false)} style={{position:'fixed',inset:0,zIndex:40}}/>
           <div style={{position:'absolute',left:10,right:10,top:48,zIndex:41,background:'var(--surface)',border:'1px solid var(--line)',borderRadius:12,boxShadow:'0 10px 30px rgba(0,0,0,.18)',padding:12}}>
@@ -318,7 +318,6 @@ function AnatomyView({mode,athletes,ath,onNav}){
         </div></div>
         {view3d==='atlas'&&atlas&&<select aria-label="Find a muscle or body area" value="" onChange={e=>{const [a,ix]=e.target.value.split('::');if(!a)return;if(ix==='*')selArea(a);else pickAtlasMuscle(a,aMus[a][+ix]);}} style={{width:'100%',border:'1.5px solid var(--t-100)',borderRadius:10,padding:'9px 11px',font:'600 12.5px/1.2 var(--font)',color:'var(--t-600)',background:'var(--t-50)',outline:'none',marginBottom:12}}><option value="">Find a muscle or body area…</option>{Object.keys(CONN).map(a=><optgroup key={a} label={a}><option value={a+'::*'}>Whole area: {a}</option>{(aMus[a]||[]).map((m,ix)=><option key={ix} value={a+'::'+ix}>{m.label}</option>)}</optgroup>)}</select>}
         {view3d!=='atlas'&&MA&&gstate==='ok'&&Object.keys(areaMus).length>0&&<select aria-label="Find a muscle" value={muscle||''} onChange={e=>e.target.value&&pickMuscle(e.target.value)} style={{width:'100%',border:'1.5px solid var(--t-100)',borderRadius:10,padding:'9px 11px',font:'600 12.5px/1.2 var(--font)',color:'var(--t-600)',background:'var(--t-50)',outline:'none',marginBottom:12}}><option value="">Find a muscle…</option>{Object.keys(areaMus).sort().map(a=><optgroup key={a} label={a}>{areaMus[a].map(id=>MA.get(id)).filter(Boolean).sort((x,y)=>x.name.localeCompare(y.name)).map(i=><option key={i.id} value={i.id}>{i.name}</option>)}</optgroup>)}</select>}
-        {isCoach&&<select value={selId} onChange={e=>{setSelId(+e.target.value);setSel(null);}} style={{width:'100%',border:'1.5px solid var(--line)',borderRadius:10,padding:'9px 11px',font:'600 13px/1.2 var(--font)',color:'var(--ink)',background:'var(--surface)',outline:'none',marginBottom:12}}>{athletes.map(a=>{const r=latestAreas(a.id);return <option key={a.id} value={a.id}>{a.name} · {a.sport}{r?' ('+r.areas.length+' sore)':''}</option>;})}</select>}
         {!isSelf&&!isCoach&&<div style={{font:'400 12px/1.4 var(--font)',color:'var(--faint)',marginBottom:10}}>From your Daily Check-in.</div>}
         {rows.length?rows.map(([a,v])=><button key={a} onClick={()=>selArea(a)} style={{display:'block',width:'100%',textAlign:'left',background:sel===a?'var(--t-50)':'none',border:'none',borderTop:'1px solid var(--line)',padding:'10px 4px',cursor:'pointer'}}>
           <div style={{display:'flex',justifyContent:'space-between',gap:8,font:'600 12.5px/1.3 var(--font)',color:'var(--ink)',marginBottom:8}}><span style={{whiteSpace:'nowrap',flex:'none'}}>{a}</span><span style={{color:SEV(v)[1],whiteSpace:'nowrap',flex:'none'}}>{SEV(v)[0]} · {v}/10</span></div>
@@ -334,5 +333,59 @@ const calNav={width:28,height:28,borderRadius:8,border:'1px solid var(--line)',b
 const apb={background:'var(--t-500)',border:'none',borderRadius:10,padding:'9px 14px',font:'600 12px/1 var(--font)',color:'#fff',cursor:'pointer',whiteSpace:'nowrap'};
 const offD0=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');};
 const fmt=s=>{const [y,m,d]=s.split('-').map(Number);return new Date(y,m-1,d).toLocaleDateString('en-US',{month:'short',day:'numeric'});};
-Object.assign(window,{AnatomyView});
+
+/* ---- Coach: pick an athlete from player cards before opening their anatomy (Health Flo's own card design) */
+const TIER=r=>r>=90?['#0f766e','#14b8a6','#ccfbf1']:r>=80?['#1e3a5f','#3b82f6','#dbeafe']:r>=60?['#92400e','#f59e0b','#fef3c7']:['#9f1239','#f43f5e','#ffe4e6'];
+const STATS=[['dash','40Y'],['vert','VERT'],['cone','CONE'],['bench','BENCH'],['squat','SQUAT'],['fat','BF%']];
+function PlayerCard({a,onPick,narrow}){
+  const [d,m,l]=TIER(a.status==='Injured'?0:a.readiness),r=latestAreas(a.id),n=r?r.areas.length:0;
+  return <button onClick={()=>onPick(a.id)} aria-label={'Open '+a.name+"'s anatomy"} className="hf-pcard" style={{position:'relative',textAlign:'left',border:'none',padding:0,cursor:'pointer',borderRadius:18,background:`linear-gradient(160deg,${m} 0%,${d} 62%,#0b1220 100%)`,color:'#fff',boxShadow:'0 8px 22px rgba(15,23,42,.18)',overflow:'hidden',transition:'transform .15s, box-shadow .15s',minHeight:narrow?250:290}}>
+    <div style={{position:'absolute',inset:0,background:'radial-gradient(circle at 80% 18%,rgba(255,255,255,.28),transparent 45%)',pointerEvents:'none'}}/>
+    <div style={{position:'relative',padding:narrow?'12px 12px 10px':'14px 14px 12px',display:'flex',flexDirection:'column',height:'100%',boxSizing:'border-box'}}>
+      <div style={{display:'flex',justifyContent:'space-between',alignItems:'flex-start'}}>
+        <div><div style={{font:`800 ${narrow?30:36}px/1 var(--font)`}}>{a.readiness}</div><div style={{font:'700 9.5px/1.3 var(--font)',letterSpacing:'.08em',opacity:.85}}>READINESS</div><div style={{font:'700 11px/1.3 var(--font)',marginTop:6,letterSpacing:'.04em'}}>{a.pos.toUpperCase()}</div><div style={{font:'500 10.5px/1.3 var(--font)',opacity:.8}}>{a.sport}</div></div>
+        <div style={{width:narrow?54:66,height:narrow?54:66,borderRadius:'50%',background:'rgba(255,255,255,.16)',border:`2px solid ${l}`,display:'flex',alignItems:'center',justifyContent:'center',font:`800 ${narrow?18:22}px/1 var(--font)`}}>{a.init}</div>
+      </div>
+      <div style={{font:`800 ${narrow?14:16}px/1.2 var(--font)`,margin:'12px 0 8px',textAlign:'center',borderBottom:'1px solid rgba(255,255,255,.25)',paddingBottom:8}}>{a.name}</div>
+      <div style={{display:'grid',gridTemplateColumns:'1fr 1fr',gap:'4px 12px',font:'500 11.5px/1.3 var(--font)'}}>{STATS.map(([k,lb])=><div key={k} style={{display:'flex',justifyContent:'space-between',gap:4}}><b style={{fontWeight:800}}>{(a.stats||{})[k]||'–'}</b><span style={{opacity:.75,fontSize:10}}>{lb}</span></div>)}</div>
+      <div style={{display:'flex',gap:6,flexWrap:'wrap',marginTop:'auto',paddingTop:10}}>
+        <span style={{background:STC_[a.status]||'#e2e8f0',color:STT_[a.status]||'#334155',borderRadius:99,padding:'3px 8px',font:'700 10px/1.2 var(--font)'}}>{a.status}</span>
+        {n>0&&<span style={{background:'rgba(255,255,255,.18)',borderRadius:99,padding:'3px 8px',font:'700 10px/1.2 var(--font)'}}>{n} sore {n===1?'area':'areas'}</span>}
+      </div>
+    </div>
+  </button>;
+}
+const STC_={Active:'#d1fae5',Injured:'#fee2e2',Recovery:'#fef3c7'},STT_={Active:'#065f46',Injured:'#991b1b',Recovery:'#92400e'};
+function AthleteStrip({a,onBack}){
+  const [d,m]=TIER(a.status==='Injured'?0:a.readiness),info=[['Height',a.height],['Weight',a.weight],['Load',a.load],['Recovery',a.recovery],['Injury risk',a.risk]];
+  return <div style={{borderRadius:14,background:`linear-gradient(135deg,${m},${d})`,color:'#fff',padding:12,marginBottom:12}}>
+    <div style={{display:'flex',alignItems:'center',gap:10}}>
+      <div style={{width:44,height:44,borderRadius:'50%',background:'rgba(255,255,255,.18)',display:'flex',alignItems:'center',justifyContent:'center',font:'800 15px/1 var(--font)',flex:'none'}}>{a.init}</div>
+      <div style={{flex:1,minWidth:0}}><div style={{font:'800 14.5px/1.2 var(--font)'}}>{a.name}</div><div style={{font:'500 11.5px/1.3 var(--font)',opacity:.85}}>{a.pos} · {a.sport} · {a.status}</div></div>
+      <div style={{textAlign:'right'}}><div style={{font:'800 22px/1 var(--font)'}}>{a.readiness}</div><div style={{font:'700 8.5px/1.2 var(--font)',letterSpacing:'.08em',opacity:.85}}>READINESS</div></div>
+    </div>
+    <div style={{display:'flex',flexWrap:'wrap',gap:'4px 12px',marginTop:10,font:'500 11px/1.4 var(--font)'}}>{info.filter(x=>x[1]).map(([k,v])=><span key={k}><span style={{opacity:.75}}>{k}</span> <b>{v}</b></span>)}</div>
+    {a.goal&&<div style={{font:'500 11.5px/1.4 var(--font)',marginTop:6}}><span style={{opacity:.75}}>Goal</span> {a.goal}</div>}
+    {onBack&&<button onClick={onBack} style={{marginTop:10,background:'rgba(255,255,255,.16)',border:'1px solid rgba(255,255,255,.35)',borderRadius:9,padding:'7px 11px',font:'700 11.5px/1 var(--font)',color:'#fff',cursor:'pointer'}}>← All athletes</button>}
+  </div>;
+}
+function CoachAnatomy({athletes,onNav}){
+  const [pick,setPick]=useState(null),[sport,setSport]=useState('All'),[q,setQ]=useState(''),[w,setW]=useState(()=>window.innerWidth);
+  useEffect(()=>{const f=()=>setW(window.innerWidth);window.addEventListener('resize',f);return()=>window.removeEventListener('resize',f);},[]);
+  useEffect(()=>{window.scrollTo&&window.scrollTo(0,0);},[pick]);
+  if(pick!=null)return <AnatomyView key={'c'+pick} mode="athletic" athletes={athletes} ath={athletes[0]} onNav={onNav} pickId={pick} onBack={()=>setPick(null)}/>;
+  const narrow=w<700,sports=['All',...Array.from(new Set(athletes.map(a=>a.sport)))];
+  const list=athletes.filter(a=>(sport==='All'||a.sport===sport)&&(!q.trim()||a.name.toLowerCase().includes(q.trim().toLowerCase())));
+  return <div className="card" style={{padding:narrow?14:20}}>
+    <style>{'.hf-pcard:hover{transform:translateY(-3px);box-shadow:0 14px 30px rgba(15,23,42,.28)!important}.hf-pcard:focus-visible{outline:3px solid var(--t-400);outline-offset:2px}'}</style>
+    <div style={{display:'flex',flexWrap:'wrap',justifyContent:'space-between',alignItems:'flex-end',gap:10,marginBottom:14}}>
+      <div><div style={{font:'700 17px/1.2 var(--font)',color:'var(--ink)'}}>Choose an athlete</div><div style={{font:'400 12.5px/1.4 var(--font)',color:'var(--faint)',marginTop:3}}>Tap a card to open their body view, soreness and organ explorer.</div></div>
+      <input value={q} onChange={e=>setQ(e.target.value)} placeholder="Search athletes" aria-label="Search athletes" style={{border:'1.5px solid var(--line)',borderRadius:10,padding:'9px 11px',font:'500 13px/1.2 var(--font)',color:'var(--ink)',background:'var(--surface)',outline:'none',width:narrow?'100%':220}}/>
+    </div>
+    <div role="tablist" aria-label="Sport" style={{display:'flex',gap:6,flexWrap:'wrap',marginBottom:14}}>{sports.map(s=><button key={s} role="tab" aria-selected={sport===s} onClick={()=>setSport(s)} style={{border:'1px solid var(--t-100)',borderRadius:99,padding:'6px 12px',font:'600 12px/1 var(--font)',cursor:'pointer',background:sport===s?'var(--t-500)':'var(--surface)',color:sport===s?'#fff':'var(--t-600)'}}>{s}</button>)}</div>
+    {list.length?<div style={{display:'grid',gridTemplateColumns:`repeat(auto-fill,minmax(${narrow?150:200}px,1fr))`,gap:narrow?10:14}}>{list.map(a=><PlayerCard key={a.id} a={a} onPick={setPick} narrow={narrow}/>)}</div>
+      :<div style={{font:'400 13px/1.5 var(--font)',color:'var(--faint)',padding:'20px 0'}}>No athletes match.</div>}
+  </div>;
+}
+Object.assign(window,{AnatomyView,CoachAnatomy});
 })();

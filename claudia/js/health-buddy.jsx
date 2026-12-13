@@ -3011,7 +3011,7 @@ function App() {
   const athObj = C_ATH.find(a=>a.id===athId)||C_ATH[0];
   const screens = {
     'at-dash':<AthleteDash ath={athObj} sched={athObj.sport==='Endurance'?C_SCHED_END:C_SCHED} onNav={setTab} onAI={()=>setAiOpen(true)}/>, 'at-checkin':<AthleteCheckin ath={athObj} onAI={()=>setAiOpen(true)}/>, 'at-progress':<AthleteProgress ath={athObj} onAI={()=>setAiOpen('progress')}/>, 'at-team':<AthleteTeam ath={athObj} roster={C_ATH} sched={athObj.sport==='Endurance'?C_SCHED_END:C_SCHED}/>, 'at-nutrition':<AthleteNutrition ath={athObj}/>,
-    anatomy:<AnatomyView key={mode+athId} mode={mode} athletes={C_ATH} ath={athObj} onNav={setTab}/>,
+    anatomy:mode==='athletic'&&window.CoachAnatomy?<CoachAnatomy key={mode} athletes={C_ATH} onNav={setTab}/>:<AnatomyView key={mode+athId} mode={mode} athletes={C_ATH} ath={athObj} onNav={setTab}/>,
     home:<HomeTab onNav={setTab}/>, scheduler:<SchedulerTab/>, community:<CommunityTab mode={mode} athId={athId}/>, records:<RecordsTab mode={mode}/>,
     'ath-dashboard':<CDash onNav={setTab} onSwitch={()=>{}} onOpenMenu={()=>setMenuOpen(true)} selTeamProp={team}/>, 'ath-athletes':<CAths selId={null} setSelId={()=>{}} sportKey={curSport}/>, 'ath-calendar':<CoachCalendar onNav={setTab} sportKey={curSport}/>, 'ath-analytics':<CStats/>,
   };
