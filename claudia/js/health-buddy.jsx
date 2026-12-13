@@ -1146,7 +1146,7 @@ function CoachCalendar({onNav,sportKey}){
 }
 
 /* ─── RECORDS TAB ─── */
-function RecordsTab({mode}) {
+function RecordsTab({mode, viewer}) {
   const RC0 = mode==='athlete'?REC_CATS_ATH:REC_CATS;
   // Lab results the user added from the Anatomy View organ explorer (localStorage flo_labs_v1) are listed with their lab records.
   const RC = React.useMemo(()=>{const FL=window.FloLabs,U=window.FloLabsUtil;if(!FL||!U)return RC0;let aid=4;try{aid=+(localStorage.getItem('flo_desktop_athlete')||4);}catch(e){}
@@ -1160,6 +1160,9 @@ function RecordsTab({mode}) {
   const [upObj, setUpObj] = useState(null),[labImp,setLabImp]=useState(null);
   const labPk = mode==='athlete'?'athlete:'+(()=>{try{return +(localStorage.getItem('flo_desktop_athlete')||4);}catch(e){return 4;}})():mode==='personal'?'wellness':null;
   const [recDetail, setRecDetail] = useState(null);
+  const labGate = (()=>{const YT=window.FloYouth;if(mode!=='athlete'||!YT||!labPk)return null;const k=YT.get(labPk.split(':')[1]);if(!k)return null;
+    if(!YT.allowed(k,'labs'))return 'Lab results are off for this profile. The permission “Laboratory results and health records” can be given under Family & permissions.';
+    if(YT.band(YT.ageOf(k.dob))==='child'&&viewer!=='guardian')return 'Lab results for children under 13 are shown in the parent or guardian view.';return null;})();
   return (
     <div style={{display:'flex',flexDirection:'column',gap:12}}>
       <div style={{display:'flex',justifyContent:'space-between',alignItems:'center'}}>
@@ -1220,7 +1223,7 @@ function RecordsTab({mode}) {
             <span style={{font:'700 14px/1 var(--font)',color:'var(--ink)'}}>{cat.label}</span>
             <button onClick={()=>setExpanded(null)} style={{background:'none',border:'none',cursor:'pointer',font:'500 15px/1 var(--font)',color:'var(--faint)'}}>✕</button>
           </div>
-          {cat.key==='labs'&&labPk&&window.LabResults ? <LabResults.Table pk={labPk} mode={mode}/> : cat.items.length>0 ? cat.items.map((item,i)=>(
+          {cat.key==='labs'&&labGate ? <div style={{padding:'12px 16px',font:'400 12.5px/1.5 var(--font)',color:'var(--faint)'}}>{labGate}</div> : cat.key==='labs'&&labPk&&window.LabResults ? <LabResults.Table pk={labPk} mode={mode}/> : cat.items.length>0 ? cat.items.map((item,i)=>(
             <div key={i} style={{padding:'11px 16px',borderTop:i>0?'1px solid var(--line)':'none'}}>
               <div style={{display:'flex',justifyContent:'space-between',marginBottom:3}}>
                 <span style={{font:'600 13px/1 var(--font)',color:'var(--ink)'}}>{item.title}</span>
@@ -2870,7 +2873,7 @@ function ProfilePanel({open, onClose, mode, who}){
   );
 }
 
-function Sidebar({ active, onNav, mode, onSwitchMode, team, onTeam, teams, onAddTeam, onProfileOpen, who, onChangeRole }) {
+function Sidebar({ active, onNav, mode, onSwitchMode, team, onTeam, teams, onAddTeam, onProfileOpen, who, onChangeRole, youth }) {
   const athleteItems = [
     { key:'at-dash', label:'My Dashboard' },
     { key:'at-checkin', label:'Daily Check-in' },
@@ -2879,6 +2882,7 @@ function Sidebar({ active, onNav, mode, onSwitchMode, team, onTeam, teams, onAdd
     { key:'records', label:'Health Records' },
     { key:'anatomy', label:'Anatomy View' },
     { key:'community', label:'Calendar' },
+    ...(youth?[{ key:'family', label:'Family & permissions' }]:[]),
   ];
   const personalItems = [
     { key:'home', icon:'🏠', label:'Home' },
@@ -2889,6 +2893,7 @@ function Sidebar({ active, onNav, mode, onSwitchMode, team, onTeam, teams, onAdd
   const athleticItems = [
     { key:'ath-dashboard', icon:'📊', label:'Dashboard' },
     { key:'ath-athletes', icon:'👤', label:'Athletes' },
+    ...(window.CoachYouth?[{ key:'ath-youth', icon:'🧒', label:'Youth Athletes' }]:[]),
     { key:'ath-calendar', icon:'📅', label:'Calendar' },
     { key:'ath-analytics', icon:'👥', label:'Athlete Insights' },
     { key:'anatomy', icon:'🦴', label:'Anatomy View' },
@@ -2944,18 +2949,21 @@ function Sidebar({ active, onNav, mode, onSwitchMode, team, onTeam, teams, onAdd
 
 const TITLES = {
   home:"Claudia's Wellness", scheduler:'Scheduler', community:'Calendar', records:'Records',
-  'ath-dashboard':'Coach Dashboard', 'ath-athletes':'Athlete Management', 'ath-calendar':'Team Calendar', 'ath-analytics':'Athlete Insights',
+  'ath-dashboard':'Coach Dashboard', 'ath-athletes':'Athlete Management', 'ath-calendar':'Team Calendar', 'ath-analytics':'Athlete Insights', 'ath-youth':'Youth Athletes', family:'Family & Permissions',
   'at-dash':'My Training Dashboard', 'at-checkin':'Daily Check-in', 'at-progress':'My Progress', 'at-team':'My Team', 'at-nutrition':'Nutrition', anatomy:'Anatomy View',
 };
 
 /* ─── ROOT APP ─── */
-function RoleSplash({ onContinue }) {
+function RoleSplash({ onContinue, onRegister }) {
   const [sel, setSel] = useState(null);
   const [aid, setAid] = useState(4);
+  const YT=window.FloYouth,kids=YT?YT.list():[];
+  const [kid, setKid] = useState(kids.length?kids[kids.length-1].id:null);
   const OPTS = [
     { key:'personal', title:'Health Flo Wellness', desc:'Manage medications, wellness, appointments, and daily health.' },
     { key:'coach',    title:'Health Flo Coach', desc:'Manage athletes, attendance, training sessions, and team insights.' },
     { key:'athlete',  title:'Health Flo Athlete', desc:'Daily check-ins, nutrition, progress, and your team schedule.' },
+    ...(YT?[{ key:'guardian', title:'Health Flo Parent / Guardian', desc:'Register a young athlete under 18, manage permissions and the coach connection.' }]:[]),
   ];
   return (
     <div style={{position:'fixed',inset:0,zIndex:1000,background:'var(--bg)',display:'flex',alignItems:'flex-start',justifyContent:'center',overflowY:'auto',padding:24}}>
@@ -2978,9 +2986,13 @@ function RoleSplash({ onContinue }) {
           })}
         </div>
         {sel==='athlete'&&<div style={{display:'flex',flexWrap:'wrap',gap:8,justifyContent:'center',marginBottom:20}}>
-          {C_ATH.slice(0,4).map(a=>(<button key={a.id} onClick={()=>setAid(a.id)} style={{font:'600 12px/1 var(--font)',padding:'9px 14px',borderRadius:999,cursor:'pointer',border:'1.5px solid '+(aid===a.id?'var(--t-500)':'var(--line)'),background:aid===a.id?'var(--t-50)':'var(--surface)',color:aid===a.id?'var(--t-600)':'var(--ink)'}}>{a.name}</button>))}
+          {[...C_ATH.slice(0,4),...kids.filter(k=>YT.ageOf(k.dob)>=13).map(k=>YT.athlete(k.id))].map(a=>(<button key={a.id} onClick={()=>setAid(a.id)} style={{font:'600 12px/1 var(--font)',padding:'9px 14px',borderRadius:999,cursor:'pointer',border:'1.5px solid '+(aid===a.id?'var(--t-500)':'var(--line)'),background:aid===a.id?'var(--t-50)':'var(--surface)',color:aid===a.id?'var(--t-600)':'var(--ink)'}}>{a.name}</button>))}
         </div>}
-        <button disabled={!sel} onClick={()=>onContinue(sel,aid)} style={{width:'100%',height:44,border:'none',borderRadius:12,font:'700 14px/1 var(--font)',cursor:sel?'pointer':'default',background:sel?'var(--t-500)':'var(--line)',color:sel?'#fff':'var(--faint)',boxShadow:sel?'0 4px 14px rgba(21,147,133,.3)':'none',transition:'all .15s'}}>Continue</button>
+        {sel==='guardian'&&<div style={{marginBottom:20}}>
+          {kids.length>0&&<div style={{display:'flex',flexWrap:'wrap',gap:8,justifyContent:'center',marginBottom:12}}>{kids.map(k=>(<button key={k.id} onClick={()=>setKid(k.id)} style={{font:'600 12px/1 var(--font)',padding:'9px 14px',borderRadius:999,cursor:'pointer',border:'1.5px solid '+(kid===k.id?'var(--t-500)':'var(--line)'),background:kid===k.id?'var(--t-50)':'var(--surface)',color:kid===k.id?'var(--t-600)':'var(--ink)'}}>{k.name} · {YT.ageOf(k.dob)}</button>))}</div>}
+          <button onClick={onRegister} style={{width:'100%',height:42,borderRadius:12,font:'700 13px/1 var(--font)',cursor:'pointer',background:'var(--surface)',color:'var(--t-600)',border:'1.5px solid var(--t-400)'}}>+ Register a young athlete</button>
+        </div>}
+        {(()=>{const can=sel&&(sel!=='guardian'||kid!=null&&kids.length>0);return <button disabled={!can} onClick={()=>onContinue(sel,sel==='guardian'?kid:aid)} style={{width:'100%',height:44,border:'none',borderRadius:12,font:'700 14px/1 var(--font)',cursor:can?'pointer':'default',background:can?'var(--t-500)':'var(--line)',color:can?'#fff':'var(--faint)',boxShadow:can?'0 4px 14px rgba(21,147,133,.3)':'none',transition:'all .15s'}}>Continue</button>;})()}
       </div>
     </div>
   );
@@ -2992,11 +3004,14 @@ function App() {
   const [showSplash, setShowSplash] = useState(()=>{try{return !localStorage.getItem('flo_desktop_role');}catch(e){return true;}});
   const [athId, setAthId] = useState(()=>{try{return +(localStorage.getItem('flo_desktop_athlete')||4);}catch(e){return 4;}});
   const applyRole = (role,aid)=>{
-    try{localStorage.setItem('flo_desktop_role',role);if(role==='athlete')localStorage.setItem('flo_desktop_athlete',String(aid||1));}catch(e){}
-    if(role==='coach'){setMode('athletic');setTab('ath-dashboard');}else if(role==='athlete'){setAthId(aid||1);setMode('athlete');setTab('at-dash');}else{setMode('personal');setTab('home');}
+    try{localStorage.setItem('flo_desktop_role',role);if(role==='athlete'||role==='guardian')localStorage.setItem('flo_desktop_athlete',String(aid||1));}catch(e){}
+    setViewer(role==='guardian'?'guardian':'athlete');
+    if(role==='coach'){setMode('athletic');setTab('ath-dashboard');}else if(role==='athlete'||role==='guardian'){setAthId(aid||1);setMode('athlete');setTab(role==='guardian'?'family':'at-dash');}else{setMode('personal');setTab('home');}
     setShowSplash(false);
   };
-  React.useEffect(()=>{try{const r=localStorage.getItem('flo_desktop_role');if(r==='coach'){setMode('athletic');setTab('ath-dashboard');}else if(r==='athlete'){setMode('athlete');setTab('at-dash');}}catch(e){}},[]);
+  const [viewer, setViewer] = useState(()=>{try{return localStorage.getItem('flo_desktop_role')==='guardian'?'guardian':'athlete';}catch(e){return 'athlete';}});
+  const [registering, setRegistering] = useState(false);
+  React.useEffect(()=>{try{const r=localStorage.getItem('flo_desktop_role');if(r==='coach'){setMode('athletic');setTab('ath-dashboard');}else if(r==='athlete'){setMode('athlete');setTab('at-dash');}else if(r==='guardian'){setMode('athlete');setTab('family');}}catch(e){}},[]);
   const [team, setTeam] = useState('football');
   const [teams, setTeams] = useState([{key:'football',name:'Football',icon:'🏈',sport:'football'},{key:'baseball',name:'Baseball',icon:'⚾',sport:'baseball'},{key:'basketball',name:'Basketball',icon:'🏀',sport:'basketball'},{key:'endurance',name:'Endurance',icon:'🚴',sport:'endurance'}]);
   const [addingTeam, setAddingTeam] = useState(false);
@@ -3012,11 +3027,13 @@ function App() {
   const [menuOpen, setMenuOpen] = useState(false);
   const [navOpen, setNavOpen] = useState(false);
   const today = new Date().toLocaleDateString('en-US',{weekday:'long',month:'long',day:'numeric',year:'numeric'});
-  const athObj = C_ATH.find(a=>a.id===athId)||C_ATH[0];
+  const isYouth = !!(window.FloYouth&&FloYouth.isYouth(athId));
+  const athObj = C_ATH.find(a=>a.id===athId)||(isYouth&&FloYouth.athlete(athId))||C_ATH[0];
+  const whoAt = {init:athObj.init,name:athObj.name,sub:(isYouth&&viewer==='guardian'?'Guardian view · ':'Athlete · ')+athObj.pos};
   const screens = {
     'at-dash':<AthleteDash ath={athObj} sched={athObj.sport==='Endurance'?C_SCHED_END:C_SCHED} onNav={setTab} onAI={()=>setAiOpen(true)}/>, 'at-checkin':<AthleteCheckin ath={athObj} onAI={()=>setAiOpen(true)}/>, 'at-progress':<AthleteProgress ath={athObj} onAI={()=>setAiOpen('progress')}/>, 'at-team':<AthleteTeam ath={athObj} roster={C_ATH} sched={athObj.sport==='Endurance'?C_SCHED_END:C_SCHED}/>, 'at-nutrition':<AthleteNutrition ath={athObj}/>,
     anatomy:mode==='athletic'&&window.CoachAnatomy?<CoachAnatomy key={mode} athletes={C_ATH} onNav={setTab}/>:<AnatomyView key={mode+athId} mode={mode} athletes={C_ATH} ath={athObj} onNav={setTab}/>,
-    home:<HomeTab onNav={setTab}/>, scheduler:<SchedulerTab/>, community:<CommunityTab mode={mode} athId={athId}/>, records:<RecordsTab mode={mode}/>,
+    home:<HomeTab onNav={setTab}/>, scheduler:<SchedulerTab/>, community:<CommunityTab mode={mode} athId={athId}/>, records:<RecordsTab mode={mode} viewer={viewer}/>, family:isYouth&&window.YouthPermissions?<YouthPermissions athId={athId} viewer={viewer}/>:null, 'ath-youth':window.CoachYouth?<CoachYouth/>:null,
     'ath-dashboard':<CDash onNav={setTab} onSwitch={()=>{}} onOpenMenu={()=>setMenuOpen(true)} selTeamProp={team}/>, 'ath-athletes':<CAths selId={null} setSelId={()=>{}} sportKey={curSport}/>, 'ath-calendar':<CoachCalendar onNav={setTab} sportKey={curSport}/>, 'ath-analytics':<CStats/>,
   };
   const switchMode = () => {
@@ -3037,7 +3054,8 @@ function App() {
   return (
     <div className={'t-shell'+(navOpen?' nav-open':'')}>
       <div className="t-nav-scrim" onClick={()=>setNavOpen(false)}/>
-      {showSplash && <RoleSplash onContinue={applyRole}/>}
+      {showSplash && !registering && <RoleSplash onContinue={applyRole} onRegister={()=>setRegistering(true)}/>}
+      {registering && window.YouthRegister && <YouthRegister onCancel={()=>setRegistering(false)} onAdult={()=>setRegistering(false)} onDone={id=>{setRegistering(false);applyRole('guardian',id);}}/>}
       {aiOpen && <HealthAIPanel key={String(aiOpen)} onClose={()=>setAiOpen(false)} mode={mode} athId={athId} ctx={aiOpen}/>}
       {readinessOpen && (
         <div style={{position:'fixed',inset:0,zIndex:900,background:'rgba(0,0,0,.4)'}} onClick={()=>setReadinessOpen(false)}>
@@ -3087,7 +3105,7 @@ function App() {
         </div>
       )}
       {menuOpen && <div style={{position:'fixed',inset:0,zIndex:300}} onClick={()=>setMenuOpen(false)}/>}
-      <ProfilePanel open={profileOpen} onClose={()=>setProfileOpen(false)} mode={mode} who={mode==='athlete'?{init:athObj.init,name:athObj.name,sub:'Athlete · '+athObj.pos}:null}/>
+      <ProfilePanel open={profileOpen} onClose={()=>setProfileOpen(false)} mode={mode} who={mode==='athlete'?whoAt:null}/>
 
       {addingTeam && (        <div style={{position:'fixed',inset:0,zIndex:600,background:'rgba(0,0,0,.4)',display:'flex',alignItems:'center',justifyContent:'center'}} onClick={()=>setAddingTeam(false)}>
           <div style={{background:'#fff',borderRadius:18,padding:24,width:340,boxShadow:'0 20px 60px rgba(0,0,0,.25)'}} onClick={e=>e.stopPropagation()}>
@@ -3117,7 +3135,7 @@ function App() {
           </div>
         </div>
       )}
-      <Sidebar active={fieldPanelOpen?'ath-field':tab} onNav={k=>{ setNavOpen(false); if(k==='ath-readiness'){setReadinessOpen(true);}else if(k==='ath-field'){setFieldTab('field');setFieldPanelOpen(true);}else if(k==='ath-sheet'){setFieldTab('sheet');setFieldPanelOpen(true);}else{setTab(k);} }} mode={mode} onSwitchMode={switchMode} team={team} onTeam={v=>v==='__create'?setAddingTeam(true):setTeam(v)} teams={teams} onAddTeam={()=>setAddingTeam(true)} onProfileOpen={()=>setProfileOpen(true)} who={mode==='athlete'?{init:athObj.init,name:athObj.name,sub:'Athlete · '+athObj.pos}:null} onChangeRole={()=>{setNavOpen(false);setShowSplash(true);}}/>
+      <Sidebar active={fieldPanelOpen?'ath-field':tab} onNav={k=>{ setNavOpen(false); if(k==='ath-readiness'){setReadinessOpen(true);}else if(k==='ath-field'){setFieldTab('field');setFieldPanelOpen(true);}else if(k==='ath-sheet'){setFieldTab('sheet');setFieldPanelOpen(true);}else{setTab(k);} }} mode={mode} onSwitchMode={switchMode} team={team} onTeam={v=>v==='__create'?setAddingTeam(true):setTeam(v)} teams={teams} onAddTeam={()=>setAddingTeam(true)} onProfileOpen={()=>setProfileOpen(true)} who={mode==='athlete'?whoAt:null} onChangeRole={()=>{setNavOpen(false);setShowSplash(true);}} youth={mode==='athlete'&&isYouth}/>
       <div className="t-main">
         {/* Top bar */}
         <div className="t-topbar">

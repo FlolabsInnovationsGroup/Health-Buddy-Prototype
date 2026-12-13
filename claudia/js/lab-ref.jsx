@@ -111,7 +111,7 @@ function evaluate(rec,ctx){
   }else if(rec.ext&&(rec.ext.low!=null||rec.ext.high!=null)){
     if(rec.ext.unit&&rec.unit&&norm(rec.ext.unit)!==norm(rec.unit))return out('ne','The external range is in '+rec.ext.unit+' but the result is in '+rec.unit+'. Units are not converted.');
     range={low:rec.ext.low,high:rec.ext.high,pop:rec.ext.pop||{},label:''};source='External reference: '+rec.ext.src+(rec.ext.date?' ('+rec.ext.date+')':'');
-  }else return out('ne','Reference range unavailable – verification required.');
+  }else return out('ne',pt.age!=null&&pt.age<18?'Reference range unavailable – clinical verification required.':'Reference range unavailable – verification required.');
   /* special populations: do not stretch a range to a group it was not made for */
   const p=range.pop||{},fromReport=/^Lab report/.test(source||'');
   if(pt.age!=null&&pt.age<18&&CHILD.has(k)&&!(p.child||p.ageMax!=null&&p.ageMax<18)&&(p.adult||!fromReport))return out('ne','The patient is a child and this range is not marked for children.',{range,source});

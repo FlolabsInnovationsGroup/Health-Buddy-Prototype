@@ -146,6 +146,11 @@ const ORDER=[['Brain and head',['brain','hypothalamus','pituitary','pineal']],['
    when its title (or, for panels, its note) names that biomarker. */
 const LKEY='flo_labs_v1';
 const profileKey=(mode,athId)=>mode==='athlete'?'athlete:'+athId:mode==='personal'?'wellness':null;
+/* Young athletes: lab results follow the guardian's permission; children under 13 see them only in the guardian view. */
+const youthLabBlock=(mode,athId)=>{const Y=window.FloYouth;if(mode!=='athlete'||!Y)return null;const k=Y.get(athId);if(!k)return null;
+  if(!Y.allowed(k,'labs'))return 'Lab results are off for this profile. They can be turned on under Family & permissions.';
+  let g=false;try{g=localStorage.getItem('flo_desktop_role')==='guardian';}catch(e){}
+  return Y.band(Y.ageOf(k.dob))==='child'&&!g?'Lab results for children under 13 are shown in the parent or guardian view.':null;};
 const lsLabs=()=>{try{return JSON.parse(localStorage.getItem(LKEY))||{};}catch(e){return {};}};
 const parseVal=s=>{const m=String(s).trim().match(/^([<>]?\d+(?:[.,]\d+)?)\s*(.*)$/);return m?{num:parseFloat(m[1].replace(',','.').replace(/[<>]/,'')),unit:m[2]||''}:null;};
 const RECMAP=[[/^a1c\b|hba1c/i,['hba1c']],[/ldl/i,['ldl']],[/vitamin d/i,['vitd']],[/^cbc\b|complete blood count/i,['cbc']],[/kidney panel/i,['creatinine','egfr']],[/ferritin/i,['ferritin']],[/hemoglobin|haemoglobin/i,['hgb']],[/electrolyte/i,['sodium','potassium']],[/^tsh\b/i,['tsh']],[/testosterone/i,['ttest']],[/cortisol/i,['cortisol']]];
@@ -182,7 +187,7 @@ function status(r){
 const LABCOL={out:'#e11d48',in:'#10b981',unknown:'#94a3b8'};
 const LABTXT={out:'Linked result outside range',in:'Within range',unknown:'Not evaluated',none:'No lab result'};
 function organLabState(organId,mode,athId){
-  const o=O[organId],pk=profileKey(mode,athId);if(!o||!pk)return null;
+  const o=O[organId],pk=profileKey(mode,athId);if(!o||!pk||youthLabBlock(mode,athId))return null;
   if(!(o.labs||[]).length)return {state:'none',results:[],linked:0};
   const all=sortRes(FloLabs.forProfile(pk,mode)),res=[];
   o.labs.forEach(k=>{const r=all.find(x=>x.key===k);if(r)res.push({key:k,name:(B[k]||{}).name||k,r,st:status(r)[0]});});
@@ -191,7 +196,7 @@ function organLabState(organId,mode,athId){
 }
 function LabMapSummary({mode,athId,onOrgan}){
   const [,setT]=useState(0);useEffect(()=>{const f=()=>setT(t=>t+1);window.addEventListener('flo-labs-change',f);return()=>window.removeEventListener('flo-labs-change',f);},[]);
-  if(!profileKey(mode,athId))return null;
+  if(!profileKey(mode,athId)||youthLabBlock(mode,athId))return null;
   const st=Object.keys(O).map(id=>[id,organLabState(id,mode,athId)]).filter(([,x])=>x);
   const n=k=>st.filter(([,x])=>x.state===k).length,outs=st.filter(([,x])=>x.state==='out');
   return <div style={{background:'var(--bg)',borderRadius:12,padding:'10px 12px',marginBottom:12}}>
@@ -293,6 +298,7 @@ function LabSection({organ,organId,mode,athId,onOrgan,onNav}){
   useEffect(()=>{setAdding(false);setOpenK(null);},[organId]);
   useEffect(()=>{const f=()=>setTick(t=>t+1);window.addEventListener('flo-labs-change',f);return()=>window.removeEventListener('flo-labs-change',f);},[]);
   const pk=profileKey(mode,athId);
+  const yb=youthLabBlock(mode,athId);if(yb)return <div style={{font:'400 12px/1.5 var(--font)',color:'var(--faint)',background:'var(--bg)',borderRadius:10,padding:'10px 12px'}}>{yb}</div>;
   if(mode==='athletic')return <div style={{font:'400 12px/1.5 var(--font)',color:'var(--faint)',background:'var(--bg)',borderRadius:10,padding:'10px 12px'}}>Lab results are private to each athlete and are not shown in the coach view.</div>;
   const keys=organ.labs||[];
   if(!keys.length)return <div style={{font:'400 12px/1.5 var(--font)',color:'var(--faint)'}}>{organ.labNote||'No routine lab tests are linked to this organ.'}</div>;
