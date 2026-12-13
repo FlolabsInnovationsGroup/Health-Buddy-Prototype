@@ -161,7 +161,7 @@ function builtInLabs(mode){
   return out;
 }
 const FloLabs={
-  forProfile(pk,mode){if(!pk)return [];const user=(lsLabs()[pk]||[]).map(r=>({...r,builtin:false,source:'Added by you'}));return [...builtInLabs(mode),...user];},
+  forProfile(pk,mode){if(!pk)return [];const user=(lsLabs()[pk]||[]).map(r=>({...r,builtin:false,source:r.source||'Added by you'}));return [...builtInLabs(mode),...user];},
   add(pk,r){const all=lsLabs();all[pk]=[...(all[pk]||[]),{...r,id:'u'+Date.now()}];try{localStorage.setItem(LKEY,JSON.stringify(all));}catch(e){}window.dispatchEvent(new Event('flo-labs-change'));},
   remove(pk,id){const all=lsLabs();all[pk]=(all[pk]||[]).filter(r=>r.id!==id);try{localStorage.setItem(LKEY,JSON.stringify(all));}catch(e){}window.dispatchEvent(new Event('flo-labs-change'));},
   userResults(pk){return (lsLabs()[pk]||[]);},
@@ -196,6 +196,7 @@ function LabMapSummary({mode,athId,onOrgan}){
     <div style={{...lbl,marginBottom:8}}>Your lab map</div>
     <div style={{display:'flex',flexWrap:'wrap',gap:'6px 14px',font:'500 12px/1.3 var(--font)',color:'var(--ink)'}}>{[['out',n('out')],['in',n('in')],['unknown',n('unknown')]].map(([k,c])=><span key={k} style={{display:'flex',alignItems:'center',gap:6}}><span style={{width:9,height:9,borderRadius:99,background:LABCOL[k]}}/>{c} {c===1?'organ':'organs'}: {LABTXT[k].toLowerCase()}</span>)}<span style={{display:'flex',alignItems:'center',gap:6,color:'var(--faint)'}}><span style={{width:9,height:9,borderRadius:99,border:'1.5px solid var(--line)'}}/>{n('none')} with no result yet</span></div>
     {outs.length>0&&<div style={{marginTop:8,font:'400 12px/1.5 var(--font)',color:'var(--ink)'}}>{outs.map(([id,x])=><div key={id}><button onClick={()=>onOrgan(id)} style={{background:'none',border:'none',padding:0,font:'600 12px/1.5 var(--font)',color:LABCOL.out,cursor:'pointer'}}>{O[id].name}</button>: {x.out.map(y=>y.name+' '+fmtVal(y.r)+' ('+y.st.toLowerCase()+')').join(', ')}</div>)}</div>}
+    {window.LabImport&&<div style={{marginTop:10}}><LabImport.Button pk={profileKey(mode,athId)}/></div>}
     <div style={{marginTop:8,font:'400 10.5px/1.4 var(--font)',color:'var(--faint)'}}>Colours use only results you saved and the lab range you entered. A colour is not a diagnosis; talk to a clinician about results.</div>
   </div>;
 }
@@ -287,6 +288,7 @@ function BiomarkerDetail({k,organId,results,onOrgan,onClose,pk,onChange}){
 function LabSection({organ,organId,mode,athId,onOrgan,onNav}){
   const [tick,setTick]=useState(0),[adding,setAdding]=useState(false),[openK,setOpenK]=useState(null);
   useEffect(()=>{setAdding(false);setOpenK(null);},[organId]);
+  useEffect(()=>{const f=()=>setTick(t=>t+1);window.addEventListener('flo-labs-change',f);return()=>window.removeEventListener('flo-labs-change',f);},[]);
   const pk=profileKey(mode,athId);
   if(mode==='athletic')return <div style={{font:'400 12px/1.5 var(--font)',color:'var(--faint)',background:'var(--bg)',borderRadius:10,padding:'10px 12px'}}>Lab results are private to each athlete and are not shown in the coach view.</div>;
   const keys=organ.labs||[];
@@ -310,7 +312,7 @@ function LabSection({organ,organId,mode,athId,onOrgan,onNav}){
       </div>;})}</div>
     {openK&&<BiomarkerDetail k={openK} organId={organId} results={all} onOrgan={onOrgan} onClose={()=>setOpenK(null)} pk={pk} onChange={()=>setTick(t=>t+1)}/>}
     {adding?<AddResult pk={pk} keys={keys} init={openK&&keys.includes(openK)?openK:null} onDone={()=>{setAdding(false);setTick(t=>t+1);}}/>:
-      <div style={{display:'flex',gap:8,flexWrap:'wrap',marginTop:10}}><button onClick={()=>setAdding(true)} style={btn}>+ Add a result</button>{onNav&&<button onClick={()=>onNav('records')} style={ghost}>Open Health Records</button>}</div>}
+      <div style={{display:'flex',gap:8,flexWrap:'wrap',marginTop:10}}><button onClick={()=>setAdding(true)} style={btn}>+ Add a result</button>{window.LabImport&&<LabImport.Button pk={pk} label="Import PDF"/>}{onNav&&<button onClick={()=>onNav('records')} style={ghost}>Open Health Records</button>}</div>}
     <div style={{font:'400 11px/1.45 var(--font)',color:'var(--faint)',marginTop:10}}>Status compares a result only with the reference range your lab provided. A single result is not a diagnosis; lab results need clinical context and a professional’s interpretation.</div>
   </div>;
 }
